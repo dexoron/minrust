@@ -2,7 +2,8 @@
 
 A gradual, logic-preserving Rust port of [Mindustry](https://github.com/Anuken/Mindustry).
 
-> **Status:** early work-in-progress. Not published. Personal/local project for now.
+> **Status:** early work-in-progress, published at
+> <https://github.com/dexoron/minrust>. Ported bottom-up; see `ROADMAP.md`.
 
 ## What this is
 
@@ -20,9 +21,9 @@ file has an obvious Rust counterpart and behavior can be compared 1:1.
    (`Posc`, `Healthc`, ...) from `@Component` classes via an annotation
    processor. Here, components become structs and the generated interfaces become
    traits, assembled by hand (and, later, by macros).
-3. **Assets are temporary.** For development we reuse Mindustry's original assets
-   under `assets/`. They are GPL-3 and are meant to be replaced by original assets
-   before any public release.
+3. **Assets are GPL-3.** The repository currently reuses Mindustry's original
+   assets under `assets/` (GPL-3, with attribution). They are meant to be
+   replaced by original assets over time; see `assets/NOTICE.md`.
 
 ## Workspace layout
 
