@@ -18,6 +18,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Content registry/loader (`ContentLoader`, analogue of `Vars.content`)
 - [~] `type`: `Item`, `Liquid`, `ItemStack`, `LiquidStack`, `Category` done;
       `Block`, `UnitType`, `BulletType`, `StatusEffect` still todo
+- [x] Content instances: `content::Items` (22 items), `content::Liquids` (11 liquids)
+      registered via `ContentLoader`; `Liquid.effect` / `CellLiquid` pending StatusEffect/Puddle
 
 ## Phase 2 — World
 - [ ] `world::Tile`, `world::Tiles`, `world::World`, `world::Block`
