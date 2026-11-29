@@ -32,9 +32,12 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 ## Phase 3 — Entities (Arc ECS mirror)
 - [x] Base `Entityc` trait, `EntityComp`, `EntityGroup` (+ `next_id`/`check_next_id`)
 - [x] Components: `PosComp`/`Posc`, `HealthComp`/`Healthc`, `RotComp`/`Rotc`,
-      `VelComp`/`Velc` (velocity update, drag, translation move)
-- [ ] Remaining components (`entities::comp`, 49 total): `Teamc`, `Hitboxc`,
-      `Physicsc`, `Itemsc`, ... 
+      `VelComp`/`Velc` (velocity update, drag, translation move),
+      `TeamComp`/`Teamc`
+- [x] `game::Team` + `TeamRegistry` (256 teams, deterministic placeholders,
+      palettes) and global `teams()`/`team(id)` accessors
+- [ ] Remaining components (`entities::comp`, 49 total): `Hitboxc`, `Physicsc`,
+      `Itemsc`, ... 
 - [ ] Entity types: `Unit`, `Building`, `Bullet`, `Puddle`, `Fire`, ...
 - [ ] Entity groups / `Groups` registry, entity IO (`read`/`write`)
 

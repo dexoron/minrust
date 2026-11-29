@@ -11,7 +11,8 @@ pub mod comp;
 mod entity_group;
 
 pub use comp::{
-    EntityComp, Entityc, HealthComp, Healthc, PosComp, Posc, RotComp, Rotc, VelComp, Velc,
+    EntityComp, Entityc, HealthComp, Healthc, PosComp, Posc, RotComp, Rotc, TeamComp, Teamc,
+    VelComp, Velc,
 };
 pub use entity_group::EntityGroup;
 pub use entity_group::{check_next_id, next_id};
