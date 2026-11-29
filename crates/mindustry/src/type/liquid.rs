@@ -8,6 +8,8 @@ use arc::graphics::Color;
 use arc::util::Time;
 
 use crate::ctype::{Content, ContentBase, ContentType, MappableContent, UnlockableContent};
+use crate::r#type::StatusEffect;
+use std::sync::Arc;
 
 /// A better name for this class would be "fluid", but it's too late for that.
 #[derive(Debug)]
@@ -62,8 +64,10 @@ pub struct Liquid {
     pub cap_puddles: bool,
     /// If true, this liquid is hidden in most UI.
     pub hidden: bool,
-    // TODO: `effect`, `particleEffect`, `vaporEffect`, `canStayOn` once
-    // StatusEffect / Effect / ObjectSet are ported.
+    /// The associated status effect.
+    pub effect: Option<Arc<StatusEffect>>,
+    // TODO: `particleEffect`, `vaporEffect`, `canStayOn` once
+    // Effect / ObjectSet<Liquid> are ported.
 }
 
 impl Liquid {
@@ -107,6 +111,7 @@ impl Liquid {
             boil_point: 2.0,
             cap_puddles: true,
             hidden: false,
+            effect: None,
         }
     }
 

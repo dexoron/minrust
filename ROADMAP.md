@@ -17,10 +17,12 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] `ctype::ContentType`
 - [x] `ctype::Content`, `MappableContent`, `UnlockableContent` (as traits) + `ContentBase`
 - [x] Content registry/loader (`ContentLoader`, analogue of `Vars.content`)
-- [~] `type`: `Item`, `Liquid`, `ItemStack`, `LiquidStack`, `Category` done;
-      `Block`, `UnitType`, `BulletType`, `StatusEffect` still todo
-- [x] Content instances: `content::Items` (22 items), `content::Liquids` (11 liquids)
-      registered via `ContentLoader`; `Liquid.effect` / `CellLiquid` pending StatusEffect/Puddle
+- [~] `type`: `Item`, `Liquid`, `ItemStack`, `LiquidStack`, `Category`,
+      `StatusEffect` (+ `StatusEntry`, transition handlers) done;
+      `Block`, `UnitType`, `BulletType` still todo
+- [x] Content instances: `content::Items` (22 items), `content::Liquids` (11 liquids),
+      `content::StatusEffects` (23 effects) registered via `ContentLoader`;
+      `Liquid.effect` wired; `Effect`/`Fx`/`CellLiquid` pending
 
 ## Phase 2 — World
 - [ ] `world::Tile`, `world::Tiles`, `world::World`, `world::Block`

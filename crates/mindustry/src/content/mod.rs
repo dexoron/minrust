@@ -6,3 +6,4 @@
 
 pub mod items;
 pub mod liquids;
+pub mod status_effects;

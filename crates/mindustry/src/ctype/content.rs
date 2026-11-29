@@ -130,4 +130,8 @@ pub trait UnlockableContent: MappableContent {
     fn is_hidden(&self) -> bool {
         false
     }
+    /// Whether to show a notification toast when this is unlocked.
+    fn show_unlock(&self) -> bool {
+        true
+    }
 }

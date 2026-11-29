@@ -7,4 +7,5 @@ use arc as _;
 
 pub mod content;
 pub mod ctype;
+pub mod graphics;
 pub mod r#type;
