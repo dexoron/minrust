@@ -30,9 +30,13 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [ ] `world.modules` (buildings, consumers, producers)
 
 ## Phase 3 — Entities (Arc ECS mirror)
-- [ ] Components (`entities::comp`) → traits + structs
+- [x] Base `Entityc` trait, `EntityComp`, `EntityGroup` (+ `next_id`/`check_next_id`)
+- [x] First components: `PosComp`/`Posc`, `HealthComp`/`Healthc` (logic in trait
+      provided methods, data on the entity)
+- [ ] Remaining components (`entities::comp`, 49 total): `Velc`, `Rotc`, `Teamc`,
+      `Hitboxc`, `Physicsc`, ... 
 - [ ] Entity types: `Unit`, `Building`, `Bullet`, `Puddle`, `Fire`, ...
-- [ ] Entity groups / IDs (`EntityGroup`, `Groups`)
+- [ ] Entity groups / `Groups` registry, entity IO (`read`/`write`)
 
 ## Phase 4 — Game logic
 - [ ] `game`: `Team`, `Rules`, `GameState`, `WaveSpawner`

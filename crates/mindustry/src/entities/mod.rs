@@ -1,0 +1,15 @@
+//! Mirrors `mindustry.entities` — the Arc component/entity system.
+//!
+//! In Arc, `@Component` classes are merged into flat entity classes by an
+//! annotation processor. Here components become traits (the generated `*c`
+//! interfaces) with the component logic as **provided methods**, and entity
+//! structs implement those traits by exposing field accessors. This keeps the
+//! logic on the trait and the data on the entity, as in the original.
+
+pub mod comp;
+
+mod entity_group;
+
+pub use comp::{Entityc, EntityComp, Healthc, HealthComp, Posc, PosComp};
+pub use entity_group::EntityGroup;
+pub use entity_group::{check_next_id, next_id};

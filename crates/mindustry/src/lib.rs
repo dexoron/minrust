@@ -5,7 +5,11 @@
 
 use arc as _;
 
+/// Mirrors `Vars.tilesize`.
+pub const VARS_TILESIZE: f32 = 8.0;
+
 pub mod content;
 pub mod ctype;
+pub mod entities;
 pub mod graphics;
 pub mod r#type;
