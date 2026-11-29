@@ -36,8 +36,24 @@ assets/        temporary game assets (from Mindustry, GPL-3) — to be replaced
 ### Naming notes
 
 * `arc.struct` → `arc::structs` (`struct` is a Rust keyword).
+* `mindustry.type` → `mindustry::r#type` (`type` is a Rust keyword); the
+  directory is still named `type/`.
 * Java overloads that differ only by arity/type get distinct names in Rust
-  (e.g. `Mathf.clamp`/`clamp01`, `Vec2.set`/`set_xy`).
+  (e.g. `Mathf.clamp`/`clamp01`, `Vec2.set`/`set_xy`,
+  `Color::pack_rgba8888`/`Color::rgba8888`).
+
+### Content system notes
+
+* Mindustry's `Content`/`MappableContent`/`UnlockableContent` classes become
+  Rust traits; their mutable fields (`id`, `removed`, `unlocked`) live in a
+  shared `ContentBase` (or atomics) so content can be held as `Arc<dyn Content>`
+  and still be `Send + Sync`.
+* Registration is explicit via `ContentLoader::handle_content` instead of the
+  Java constructor side effects into `Vars.content`.
+* One-time field normalization that Java performs in `Content.init()` (e.g.
+  `Liquid.init()` for gases) is exposed as an inherent `&mut self` method called
+  before the object is shared (`Liquid::setup`), since the `Content::init`
+  trait method takes `&self`.
 
 ## Building
 

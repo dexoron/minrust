@@ -14,9 +14,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 1 — Content type system (`mindustry.ctype`, `mindustry.type`)
 - [x] `ctype::ContentType`
-- [ ] `ctype::Content`, `MappableContent`, `UnlockableContent`
-- [ ] Content registry/loader (`Vars.content` analogue)
-- [ ] `type`: `Item`, `Liquid`, `Block`, `UnitType`, `BulletType`, `StatusEffect`...
+- [x] `ctype::Content`, `MappableContent`, `UnlockableContent` (as traits) + `ContentBase`
+- [x] Content registry/loader (`ContentLoader`, analogue of `Vars.content`)
+- [~] `type`: `Item`, `Liquid`, `ItemStack`, `LiquidStack`, `Category` done;
+      `Block`, `UnitType`, `BulletType`, `StatusEffect` still todo
 
 ## Phase 2 — World
 - [ ] `world::Tile`, `world::Tiles`, `world::World`, `world::Block`

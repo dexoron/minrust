@@ -8,6 +8,7 @@
 //!
 //! Everything else keeps its original name (`arc.math`, `arc.util`, ...).
 
+pub mod graphics;
 pub mod math;
 pub mod structs;
 pub mod util;

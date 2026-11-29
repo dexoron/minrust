@@ -59,6 +59,30 @@ impl ContentType {
         self as u8
     }
 
+    /// The Java enum name (used for localized names / `toString`).
+    pub fn java_name(self) -> &'static str {
+        match self {
+            ContentType::Item => "item",
+            ContentType::Block => "block",
+            ContentType::MechUnused => "mech_UNUSED",
+            ContentType::Bullet => "bullet",
+            ContentType::Liquid => "liquid",
+            ContentType::Status => "status",
+            ContentType::Unit => "unit",
+            ContentType::Weather => "weather",
+            ContentType::EffectUnused => "effect_UNUSED",
+            ContentType::Sector => "sector",
+            ContentType::LoadoutUnused => "loadout_UNUSED",
+            ContentType::TypeidUnused => "typeid_UNUSED",
+            ContentType::Error => "error",
+            ContentType::Planet => "planet",
+            ContentType::AmmoUnused => "ammo_UNUSED",
+            ContentType::Team => "team",
+            ContentType::UnitCommand => "unitCommand",
+            ContentType::UnitStance => "unitStance",
+        }
+    }
+
     /// The folder name used for this content type, or `"unused"`.
     pub fn folder_name(self) -> &'static str {
         match self {
