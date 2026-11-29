@@ -31,10 +31,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 3 — Entities (Arc ECS mirror)
 - [x] Base `Entityc` trait, `EntityComp`, `EntityGroup` (+ `next_id`/`check_next_id`)
-- [x] First components: `PosComp`/`Posc`, `HealthComp`/`Healthc` (logic in trait
-      provided methods, data on the entity)
-- [ ] Remaining components (`entities::comp`, 49 total): `Velc`, `Rotc`, `Teamc`,
-      `Hitboxc`, `Physicsc`, ... 
+- [x] Components: `PosComp`/`Posc`, `HealthComp`/`Healthc`, `RotComp`/`Rotc`,
+      `VelComp`/`Velc` (velocity update, drag, translation move)
+- [ ] Remaining components (`entities::comp`, 49 total): `Teamc`, `Hitboxc`,
+      `Physicsc`, `Itemsc`, ... 
 - [ ] Entity types: `Unit`, `Building`, `Bullet`, `Puddle`, `Fire`, ...
 - [ ] Entity groups / `Groups` registry, entity IO (`read`/`write`)
 

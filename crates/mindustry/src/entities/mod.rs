@@ -10,6 +10,8 @@ pub mod comp;
 
 mod entity_group;
 
-pub use comp::{Entityc, EntityComp, Healthc, HealthComp, Posc, PosComp};
+pub use comp::{
+    EntityComp, Entityc, HealthComp, Healthc, PosComp, Posc, RotComp, Rotc, VelComp, Velc,
+};
 pub use entity_group::EntityGroup;
 pub use entity_group::{check_next_id, next_id};
