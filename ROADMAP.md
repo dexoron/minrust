@@ -5,11 +5,12 @@ Bottom-up port of Mindustry to Rust. Each phase depends on the previous one.
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 0 — Foundation (`arc` crate)
-- [x] `arc.math`: `Mathf`, `Angles`, `Rand`, `Interp`
+- [x] `arc.math`: `Mathf`, `Angles`, `Rand`, `Interp`, `Scaled`
 - [x] `arc.math.geom`: `Vec2` (more: `Vec3`, `Mat`, shapes)
 - [x] `arc.struct`: `Seq`, `ObjectMap`, `ObjectSet`, `IntMap`, `IntSet`
       (more: `Bits`, `GridBits`, primitive arrays `IntSeq`/`FloatSeq`/...)
-- [x] `arc.util`: `Time`, `ArcRuntimeException` (more: `Timer`, pooling, logging)
+- [x] `arc.util`: `Time`, `Interval`, `ArcRuntimeException`
+      (more: `Timer`, pooling, logging)
 - [ ] `arc` ECS base: `EntityComponent`, `Entityc`, component lifecycle
 - [ ] `arc` IO: `Reads`/`Writes` streams, `TypeIO`
 
@@ -32,8 +33,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 ## Phase 3 — Entities (Arc ECS mirror)
 - [x] Base `Entityc` trait, `EntityComp`, `EntityGroup` (+ `next_id`/`check_next_id`)
 - [x] Components: `PosComp`/`Posc`, `HealthComp`/`Healthc`, `RotComp`/`Rotc`,
-      `VelComp`/`Velc` (velocity update, drag, translation move),
-      `TeamComp`/`Teamc`
+      `VelComp`/`Velc`, `TeamComp`/`Teamc`, `TimerComp`/`Timerc`,
+      `TimedComp`/`Timedc`, `TimedKillComp`/`TimedKillc`, `DamageComp`/`Damagec`
 - [x] `game::Team` + `TeamRegistry` (256 teams, deterministic placeholders,
       palettes) and global `teams()`/`team(id)` accessors
 - [ ] Remaining components (`entities::comp`, 49 total): `Hitboxc`, `Physicsc`,
