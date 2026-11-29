@@ -1,0 +1,9 @@
+[package]
+name = "mindustry"
+description = "Rust port of Mindustry (Anuken/Mindustry) game core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+arc.workspace = true

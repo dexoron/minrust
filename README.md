@@ -1,0 +1,52 @@
+# minrust
+
+A gradual, logic-preserving Rust port of [Mindustry](https://github.com/Anuken/Mindustry).
+
+> **Status:** early work-in-progress. Not published. Personal/local project for now.
+
+## What this is
+
+Mindustry is a Java game built on the [Arc](https://github.com/Anuken/Arc) framework
+and libGDX (~186k lines of Java). This repository re-implements it in Rust
+**bottom-up**, mirroring the original package/module structure so that each Java
+file has an obvious Rust counterpart and behavior can be compared 1:1.
+
+### Design decisions
+
+1. **Headless core first.** We port the simulation/logic layers (math, ECS,
+   content, world, game logic) as a pure Rust core with no rendering. A graphics
+   layer is added later as a separate concern.
+2. **Mirror Arc's component system manually.** Arc generates entity interfaces
+   (`Posc`, `Healthc`, ...) from `@Component` classes via an annotation
+   processor. Here, components become structs and the generated interfaces become
+   traits, assembled by hand (and, later, by macros).
+3. **Assets are temporary.** For development we reuse Mindustry's original assets
+   under `assets/`. They are GPL-3 and are meant to be replaced by original assets
+   before any public release.
+
+## Workspace layout
+
+```
+crates/
+  arc/         Rust port of the Arc framework core (arc.math, arc.struct, arc.util, ...)
+  mindustry/   Rust port of the Mindustry game core (ctype, content, world, ...)
+assets/        temporary game assets (from Mindustry, GPL-3) — to be replaced
+```
+
+### Naming notes
+
+* `arc.struct` → `arc::structs` (`struct` is a Rust keyword).
+* Java overloads that differ only by arity/type get distinct names in Rust
+  (e.g. `Mathf.clamp`/`clamp01`, `Vec2.set`/`set_xy`).
+
+## Building
+
+```sh
+cargo build
+cargo test
+```
+
+## License
+
+The port is GPL-3.0-or-later, matching upstream Mindustry/Arc.
+The bundled assets are from Mindustry and are GPL-3.

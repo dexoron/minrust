@@ -1,0 +1,46 @@
+# Roadmap
+
+Bottom-up port of Mindustry to Rust. Each phase depends on the previous one.
+
+Legend: `[ ]` todo · `[~]` in progress · `[x]` done
+
+## Phase 0 — Foundation (`arc` crate)
+- [x] `arc.math`: `Mathf`, `Angles`, `Rand`, `Interp`
+- [x] `arc.math.geom`: `Vec2` (more: `Vec3`, `Mat`, shapes)
+- [x] `arc.struct`: `Seq` (more: maps, sets, `Bits`, primitive arrays)
+- [x] `arc.util`: `Time`, `ArcRuntimeException` (more: `Timer`, pooling, logging)
+- [ ] `arc` ECS base: `EntityComponent`, `Entityc`, component lifecycle
+- [ ] `arc` IO: `Reads`/`Writes` streams, `TypeIO`
+
+## Phase 1 — Content type system (`mindustry.ctype`, `mindustry.type`)
+- [x] `ctype::ContentType`
+- [ ] `ctype::Content`, `MappableContent`, `UnlockableContent`
+- [ ] Content registry/loader (`Vars.content` analogue)
+- [ ] `type`: `Item`, `Liquid`, `Block`, `UnitType`, `BulletType`, `StatusEffect`...
+
+## Phase 2 — World
+- [ ] `world::Tile`, `world::Tiles`, `world::World`, `world::Block`
+- [ ] Blocks: distribution, production, power, defense, storage, logic, ...
+- [ ] `world.modules` (buildings, consumers, producers)
+
+## Phase 3 — Entities (Arc ECS mirror)
+- [ ] Components (`entities::comp`) → traits + structs
+- [ ] Entity types: `Unit`, `Building`, `Bullet`, `Puddle`, `Fire`, ...
+- [ ] Entity groups / IDs (`EntityGroup`, `Groups`)
+
+## Phase 4 — Game logic
+- [ ] `game`: `Team`, `Rules`, `GameState`, `WaveSpawner`
+- [ ] `type`: weapons, abilities, unit controllers
+- [ ] `maps`: generators, planet/map logic
+
+## Phase 5 — Serialization & networking
+- [ ] `io`: save/load types, versions
+- [ ] `net`: packets, client/server
+
+## Phase 6 — Assets & rendering
+- [ ] Asset loading (`AssetManager` analogue)
+- [ ] Rendering layer (headless → GPU)
+- [ ] UI
+
+## Phase 7 — Replacement assets & content
+- [ ] Replace temporary Mindustry assets with original ones
