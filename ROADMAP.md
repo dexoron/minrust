@@ -7,7 +7,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 ## Phase 0 — Foundation (`arc` crate)
 - [x] `arc.math`: `Mathf`, `Angles`, `Rand`, `Interp`
 - [x] `arc.math.geom`: `Vec2` (more: `Vec3`, `Mat`, shapes)
-- [x] `arc.struct`: `Seq` (more: maps, sets, `Bits`, primitive arrays)
+- [x] `arc.struct`: `Seq`, `ObjectMap`, `ObjectSet`, `IntMap`, `IntSet`
+      (more: `Bits`, `GridBits`, primitive arrays `IntSeq`/`FloatSeq`/...)
 - [x] `arc.util`: `Time`, `ArcRuntimeException` (more: `Timer`, pooling, logging)
 - [ ] `arc` ECS base: `EntityComponent`, `Entityc`, component lifecycle
 - [ ] `arc` IO: `Reads`/`Writes` streams, `TypeIO`
