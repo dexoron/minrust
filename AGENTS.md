@@ -1,0 +1,113 @@
+# AGENTS.md
+
+## What this repo is
+
+A **bottom-up, behavior-preserving Rust port of Mindustry** (Java + Arc + libGDX),
+not a rewrite. Java source is the spec: when in doubt, match upstream behavior
+exactly rather than "improving" it. `README.md` and `ROADMAP.md` describe scope and
+progress.
+
+The two reference checkouts live **outside** the repo and are not tracked:
+`../mindustry-ref` (Mindustry) and `../Arc` (framework). Re-clone them if missing.
+
+## Commands
+
+Rust was installed with rustup `--no-modify-path`; `~/.cargo/bin` is on PATH only
+for login shells. If `cargo` is "not found", prefix:
+`export PATH="$HOME/.cargo/bin:$PATH"`.
+
+```sh
+cargo build
+cargo test
+cargo test -p arc <filter>          # e.g. cargo test -p arc math::rand
+cargo test -p mindustry <filter>    # e.g. cargo test -p mindustry game::team
+```
+
+No `rustfmt.toml`/`clippy.toml`/CI. `cargo fmt` and `cargo clippy` are available.
+
+## Workspace / module mapping
+
+- `crates/arc` — port of Arc core (`arc.math`, `arc.struct`, `arc.util`, ...).
+  It is currently dependency-free (std only); keep it that way unless there's a
+  strong reason.
+- `crates/mindustry` — game core; depends only on `arc`.
+
+Mirror the Java package path in the Rust module tree, and start each ported file
+with `//! Mirrors <java.fqcn>` (this convention is used everywhere).
+
+Keyword renames (do **not** "fix" these):
+- `arc.struct` → `arc::structs`
+- `mindustry.type` → `mindustry::r#type` (dir stays `type/`)
+- `mindustry.game` → `mindustry::game` (normal)
+
+Rust has no overloading: split Java overloads into distinct names, e.g.
+`Mathf::clamp`/`clamp01`, `Vec2::set`/`set_xy`,
+`Color::pack_rgba8888`/`Color::rgba8888`, `Liquid::init` → `Liquid::setup`.
+
+## Porting rules that are easy to get wrong
+
+- **Do not replace Arc math with std equivalents.** `Mathf` intentionally uses a
+  sin lookup table and an approximated `atan2`; `Vec2::angle()` calls
+  `Mathf::atan2(x, y)` in that unusual order. Preserve it.
+- Java `long` overflow/shifts are wrapping/logical. `Rand` (xorshift128+) relies on
+  this; use `wrapping_*` and `((x as u64) >> n)`.
+- Tile coords use `VARS_TILESIZE = 8` and **`Mathf::round` (Java `Math.round`)**,
+  e.g. `toTile(-20) == -2`, not `floor`.
+- Keep `#[cfg(test)] mod tests` next to the code and test real behavior
+  (the suite is the main correctness signal).
+- When a dependency isn't ported yet, add a documented `TODO`/stub rather than
+  silently changing behavior (existing stubs: `net.client()` treated as false,
+  collision solidity, `Effect`/`Fx`, `CellLiquid.update`).
+
+## ECS pattern (critical)
+
+Arc merges `@Component` classes into flat entity classes via an annotation
+processor. The Rust mirror is:
+
+- component **interfaces** (`Posc`, `Healthc`, `Velc`, `Teamc`, ...) are traits and
+  hold the component **logic as provided methods**;
+- component **data** is a plain struct (`PosComp`, `HealthComp`, ...) with public
+  fields;
+- an entity struct implements the traits by exposing field accessors only;
+- cross-component logic (e.g. `HealthComp::kill()` calling `remove()`) lives in the
+  trait via `Entityc` supertraits, not in the component struct.
+
+Component trait names end in `c` (Java's generated interfaces). Use
+`EntityGroup<T>` for id-based storage; `EntityGroup::add` calls `entity.add()`.
+Entity ids come from `EntityGroup::next_id()`.
+
+Pitfall: an inherent method with the same name as a trait method (e.g. an inherent
+`init`) can lose to the trait method in method resolution. Use distinct names
+(`Liquid::setup`) or qualify the call.
+
+## Content system
+
+- Registration is **explicit**: `ContentLoader::handle_content(arc.clone())`; there
+  is no global `Vars.content`. Content is shared as `Arc<dyn Content>` and kept
+  `Send + Sync` via `ContentBase`/atomics/`Mutex`.
+- Mutable state that Java fills during `init()` is either behind `Mutex`
+  (`StatusEffect` affinities/transitions) or applied by an inherent `&mut self`
+  method **before** wrapping in `Arc` (`Liquid::setup`), because the
+  `Content::init(&self)` trait method cannot mutate.
+- **Content load order == ids** (save/network stable). Never reorder the bodies of
+  `content::Items::load`, `Liquids::load`, `StatusEffects::load`.
+- Global registries mirror Java statics via `LazyLock`: `game::teams()`,
+  `game::team(id)` (`Team.get` wraps the id through `u8`, like `(byte)id`).
+- `Mathf`'s global RNG is a `thread_local`; use `Mathf::rand_do(|r| ...)` and the
+  `Mathf::random*` helpers.
+
+## Assets / license
+
+`assets/` is copied from Mindustry (GPL-3, ~62 MB, committed on purpose) and will
+be replaced later; see `assets/NOTICE.md`. Do not regenerate or delete it.
+
+## Git / publishing
+
+Local branch is `main`; the GitHub repo is public and its default branch is
+`master` (previously force-replaced with this port's history). After each work
+block, commit and push to **both**:
+
+```sh
+git push origin main:master
+git push origin main:main
+```
