@@ -440,8 +440,10 @@ impl World {
             if let Some(o) = self.building_mut(other) {
                 o.on_proximity_update();
             }
+            self.building_on_proximity_update(other);
         }
 
+        self.building_on_proximity_update(id);
         self.update_power_graph_connections(id);
     }
 

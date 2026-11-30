@@ -155,6 +155,9 @@ is named `hit_impulse` to avoid clashing with `Physicsc::impulse`.
   `init_consumers()`, which fills `optional_consumers`/`non_optional_consumers`/
   `update_consumers`, applies each consumer, and refreshes `cons_power`. Add
   consumers **before** `init_block()`; re-run `init_consumers()` if added later.
+  `World::update_buildings()` calls `Building::update_building()` (consumption +
+  timers) before the per-block `updateTile` equivalent, mirroring
+  `BuildingComp.update()`.
   Flags (`optional`/`booster`/`update`) live in `ConsumeBase`; `multiplier` is a
   `fn(&Building) -> f32` so consumers stay `Send + Sync`.
 - Per-block building state (`Java` inner-class fields) lives in

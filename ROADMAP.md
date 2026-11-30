@@ -44,7 +44,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       the renderer pending)
 - [~] `world::blocks::power::PowerGraph` (producers/consumers/batteries,
       distribution, merging/reflow; updater entity pending)
-- [~] Blocks: distribution (`Router`, `Junction`), ... porting in progress
+- [~] Blocks: distribution (`Conveyor`, `Router`, `Junction`), ... porting in progress
 - [x] `world::consumers`: `Consume` base + power/items/item-filter/liquid(s)
 - [x] `world::DirectionalItemBuffer` / `world::ItemBuffer`
 - [~] `world.modules`: `BlockModule`, `ItemModule` (counts, stack helpers,

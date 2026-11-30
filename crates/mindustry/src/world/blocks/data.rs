@@ -4,7 +4,7 @@
 //! subclasses), so the Rust port keeps them in one tagged enum stored on
 //! [`Building`](crate::world::Building). New block families add a variant here.
 
-use super::distribution::{JunctionData, RouterData};
+use super::distribution::{ConveyorData, JunctionData, RouterData};
 use crate::world::Block;
 
 /// Block-specific building state (`Building` subclass fields).
@@ -14,6 +14,7 @@ pub enum BuildData {
     #[default]
     None,
     Router(RouterData),
+    Conveyor(ConveyorData),
     Junction(JunctionData),
 }
 

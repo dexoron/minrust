@@ -19,6 +19,7 @@ enum Kind {
     Base,
     Router,
     Junction,
+    Conveyor,
 }
 
 impl World {
@@ -26,6 +27,7 @@ impl World {
         self.building(id).map(|b| match &b.data {
             BuildData::Router(_) => Kind::Router,
             BuildData::Junction(_) => Kind::Junction,
+            BuildData::Conveyor(_) => Kind::Conveyor,
             _ => Kind::Base,
         })
     }
@@ -57,6 +59,7 @@ impl World {
         match self.data_kind(target) {
             Some(Kind::Router) => self.router_accept(target, source, item),
             Some(Kind::Junction) => self.junction_accept(target, source, item),
+            Some(Kind::Conveyor) => self.conveyor_accept(target, source, item),
             Some(Kind::Base) => {
                 let t = self.building(target).unwrap();
                 match self.building(source) {
@@ -73,6 +76,7 @@ impl World {
         match self.data_kind(target) {
             Some(Kind::Router) => self.router_handle(target, source, item),
             Some(Kind::Junction) => self.junction_handle(target, source, item),
+            Some(Kind::Conveyor) => self.conveyor_handle(target, source, item),
             Some(Kind::Base) => {
                 if let Some(b) = self.building_mut(target) {
                     if let Some(items) = &mut b.items {
@@ -88,6 +92,7 @@ impl World {
     pub fn building_remove_stack(&mut self, target: BuildId, item: &Arc<Item>, amount: i32) -> i32 {
         match self.data_kind(target) {
             Some(Kind::Router) => self.router_remove_stack(target, item, amount),
+            Some(Kind::Conveyor) => self.conveyor_remove_stack(target, item, amount),
             Some(_) => self
                 .building_mut(target)
                 .map(|b| b.remove_stack(item, amount))
@@ -128,8 +133,8 @@ impl World {
     /// `BuildingComp.onProximityUpdate()` dispatch (conveyor `next` links).
     pub fn building_on_proximity_update(&mut self, id: BuildId) {
         match self.data_kind(id) {
-            Some(Kind::Base) | None => {}
-            Some(_) => {}
+            Some(Kind::Conveyor) => self.conveyor_on_proximity_update(id),
+            _ => {}
         }
     }
 
@@ -145,14 +150,23 @@ impl World {
             .collect();
 
         for id in ids {
+            // Java `BuildingComp.update()` runs consumption first, then calls
+            // the virtual `updateTile()` only when allowed.
+            let run = match self.building_mut(id) {
+                Some(b) => {
+                    b.update_building();
+                    b.enabled || !b.block.no_update_disabled
+                }
+                None => false,
+            };
+            if !run {
+                continue;
+            }
             match self.data_kind(id) {
                 Some(Kind::Router) => self.update_router(id),
                 Some(Kind::Junction) => self.update_junction(id),
-                _ => {
-                    if let Some(b) = self.building_mut(id) {
-                        b.update_building();
-                    }
-                }
+                Some(Kind::Conveyor) => self.update_conveyor(id),
+                _ => {}
             }
         }
     }
