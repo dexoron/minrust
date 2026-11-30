@@ -20,6 +20,8 @@ enum Kind {
     Router,
     Junction,
     Conveyor,
+    Sorter,
+    OverflowGate,
 }
 
 impl World {
@@ -28,6 +30,8 @@ impl World {
             BuildData::Router(_) => Kind::Router,
             BuildData::Junction(_) => Kind::Junction,
             BuildData::Conveyor(_) => Kind::Conveyor,
+            BuildData::Sorter(_) => Kind::Sorter,
+            BuildData::OverflowGate(_) => Kind::OverflowGate,
             _ => Kind::Base,
         })
     }
@@ -60,6 +64,8 @@ impl World {
             Some(Kind::Router) => self.router_accept(target, source, item),
             Some(Kind::Junction) => self.junction_accept(target, source, item),
             Some(Kind::Conveyor) => self.conveyor_accept(target, source, item),
+            Some(Kind::Sorter) => self.sorter_accept(target, source, item),
+            Some(Kind::OverflowGate) => self.overflow_accept(target, source, item),
             Some(Kind::Base) => {
                 let t = self.building(target).unwrap();
                 match self.building(source) {
@@ -77,6 +83,8 @@ impl World {
             Some(Kind::Router) => self.router_handle(target, source, item),
             Some(Kind::Junction) => self.junction_handle(target, source, item),
             Some(Kind::Conveyor) => self.conveyor_handle(target, source, item),
+            Some(Kind::Sorter) => self.sorter_handle(target, source, item),
+            Some(Kind::OverflowGate) => self.overflow_handle(target, source, item),
             Some(Kind::Base) => {
                 if let Some(b) = self.building_mut(target) {
                     if let Some(items) = &mut b.items {

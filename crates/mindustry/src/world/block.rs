@@ -145,6 +145,8 @@ pub struct Block {
     pub speed: f32,
     /// Whether this is an overflow gate (`OverflowGate`).
     pub overflow_gate: bool,
+    /// Inverts the behavior of sorters/overflow gates (`invert`).
+    pub invert: bool,
     /// Item buffer capacity per side (`Junction.capacity`).
     pub buffer_capacity: i32,
     /// Creates the per-building state for this block (`Block.newBuilding`'s
@@ -252,6 +254,7 @@ impl Block {
             power_production: 0.0,
             speed: 0.0,
             overflow_gate: false,
+            invert: false,
             buffer_capacity: 0,
             data_factory: super::blocks::data::empty_build_data,
             item_capacity: 10,

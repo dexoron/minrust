@@ -119,7 +119,8 @@ is named `hit_impulse` to avoid clashing with `Physicsc::impulse`.
   method **before** wrapping in `Arc` (`Liquid::setup`, `UnitType::setup`), because the
   `Content::init(&self)` trait method cannot mutate.
 - **Content load order == ids** (save/network stable). Never reorder the bodies of
-  `content::Items::load`, `Liquids::load`, `StatusEffects::load`.
+  `content::Items::load`, `Liquids::load`, `StatusEffects::load`,
+  `Blocks::load`.
 - Global registries mirror Java statics via `LazyLock`: `game::teams()`,
   `game::team(id)` (`Team.get` wraps the id through `u8`, like `(byte)id`).
 - `Mathf`'s global RNG is a `thread_local`; use `Mathf::rand_do(|r| ...)` and the
