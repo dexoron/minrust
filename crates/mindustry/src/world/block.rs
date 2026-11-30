@@ -9,12 +9,13 @@
 use std::any::Any;
 
 use arc::graphics::Color;
-use arc::structs::ObjectSet;
 
 use crate::ctype::{Content, ContentBase, ContentType, MappableContent, UnlockableContent};
 use crate::entities::effect::Effect;
 use crate::entities::BulletType;
+use crate::graphics::CacheLayer;
 use crate::r#type::{Category, ItemStack, Liquid, StatusEffect};
+use crate::VARS_TILESIZE;
 use std::sync::Arc;
 
 /// A block. Partial port of `Block`.
@@ -25,8 +26,29 @@ pub struct Block {
     pub localized_name: String,
 
     // --- placement / shape ---
+    /// Whether this block should be drawn/updated as a wall layer
+    /// (`Block.cacheLayer`; `isStatic()` is `cacheLayer == walls`).
+    pub cache_layer: CacheLayer,
     /// Multiblock size (in tiles).
     pub size: i32,
+    /// Multiblock offset (`Block.offset`), set by `init_block`.
+    pub offset: f32,
+    /// Iteration offset for multiblocks (`Block.sizeOffset`), set by `init_block`.
+    pub size_offset: i32,
+    /// Whether this block fills its whole tile when rendered (`Block.fillsTile`).
+    pub fills_tile: bool,
+    /// Whether this block can be darkened even if synthetic (`Block.forceDark`).
+    pub force_dark: bool,
+    /// Whether this block's tile `data` is saved (`Block.saveData`).
+    pub save_data: bool,
+    /// Number of timer intervals this block uses (`Block.timers`).
+    pub timers: i32,
+    /// Whether this block can be replaced in all cases (`Block.alwaysReplace`).
+    pub always_replace: bool,
+    /// Whether this block can ever be replaced (`Block.replaceable`).
+    pub replaceable: bool,
+    /// Whether this logic block is privileged (`Block.privileged`).
+    pub privileged: bool,
     /// Whether this block is solid.
     pub solid: bool,
     /// Whether this block *can* be solid.
@@ -116,7 +138,17 @@ impl Block {
             localized_name: name.clone(),
             name,
 
+            cache_layer: CacheLayer::Normal,
             size: 1,
+            offset: 0.0,
+            size_offset: 0,
+            fills_tile: true,
+            force_dark: false,
+            save_data: false,
+            timers: 0,
+            always_replace: false,
+            replaceable: true,
+            privileged: false,
             solid: false,
             solidifes: false,
             placeable_on: true,
@@ -162,6 +194,65 @@ impl Block {
         }
     }
 
+    /// Mirrors the size-dependent part of `Block.init()`/`afterPatch()`:
+    /// computes `offset`, `sizeOffset` and the default `health`.
+    ///
+    /// Call this after all block fields are configured (before wrapping in
+    /// `Arc`), analogous to `Liquid::setup`.
+    pub fn init_block(&mut self) {
+        self.offset = ((self.size + 1) % 2) as f32 * VARS_TILESIZE / 2.0;
+        self.size_offset = -((self.size - 1) / 2);
+
+        if self.health == -1 {
+            let mut round = false;
+            if self.scaled_health < 0.0 {
+                self.scaled_health = 40.0;
+                let mut scaling = 1.0;
+                for stack in &self.requirements {
+                    scaling += stack.item.health_scaling;
+                }
+                self.scaled_health *= scaling;
+                round = true;
+            }
+
+            let value = (self.size * self.size) as f32 * self.scaled_health;
+            self.health = if round {
+                arc::math::Mathf::round_fstep(value, 5.0) as i32
+            } else {
+                value as i32
+            };
+        }
+    }
+
+    /// `Block.isStatic()` — walls are cached and never have buildings.
+    pub fn is_static(&self) -> bool {
+        self.cache_layer == CacheLayer::Walls
+    }
+
+    /// `Block.isMultiblock()`.
+    pub fn is_multiblock(&self) -> bool {
+        self.size > 1
+    }
+
+    /// `Block.hasBuilding()`.
+    pub fn has_building(&self) -> bool {
+        self.destructible || self.update
+    }
+
+    /// `Block.isAir()` — air is always content id 0.
+    pub fn is_air(&self) -> bool {
+        self.id() == 0
+    }
+
+    /// `Block.isDarkened(Tile)` (the default `checkForceDark` returns
+    /// `forceDark`; subclasses may override this later).
+    pub fn is_darkened(&self) -> bool {
+        self.solid && ((!self.synthetic() && self.fills_tile) || self.force_dark)
+    }
+
+    /// Called after this block is placed/removed on a tile (`Block.blockChanged`).
+    pub fn block_changed(&self, _tile: &super::Tile) {}
+
     /// Health of a placed building (`Block.health` when set, else `scaledHealth`).
     pub fn computed_health(&self) -> f32 {
         if self.health > 0 {
@@ -172,19 +263,25 @@ impl Block {
         }
     }
 
+    /// Mirrors `Block.canPlaceOn(Tile, Team, int)`; the team/world checks of
+    /// subclasses are not ported, so this is `true` like the base class.
+    pub fn can_place_on_tile(&self) -> bool {
+        true
+    }
+
     /// Whether this block can be placed on `floor` (simplified: no team/world).
     pub fn can_place_on(&self, floor_is_liquid: bool) -> bool {
         self.placeable_on && (!floor_is_liquid || self.placeable_liquid)
     }
 
-    /// `Block.outputsItems()`.
+    /// `Block.outputsItems()` — true if this block outputs items.
     pub fn outputs_items(&self) -> bool {
-        false // set by transport blocks once ported
+        self.has_items
     }
 
-    /// `Block.synthetic()` — true for blocks that are never placed by players.
+    /// `Block.synthetic()` — true for blocks that update or can be destroyed.
     pub fn synthetic(&self) -> bool {
-        !self.placeable_player
+        self.update || self.destructible
     }
 }
 
@@ -235,10 +332,11 @@ impl UnlockableContent for Block {
 /// Mirrors `mindustry.world.blocks.environment.Floor`.
 ///
 /// Java extends `Block`; Rust has no inheritance, so a `Floor` owns its block
-/// data and forwards `Content` to it.
+/// data behind an `Arc` (shared with the tiles that use it) and forwards
+/// `Content` to it.
 #[derive(Debug)]
 pub struct Floor {
-    pub block: Block,
+    pub block: Arc<Block>,
     /// Edge fallback, used mainly for ores.
     pub edge: String,
     /// Multiplies unit velocity when walked on.
@@ -263,16 +361,40 @@ pub struct Floor {
     pub overlay_alpha: f32,
     /// Shallow-water generation flag.
     pub shallow: bool,
-    /// Cache for `hasSurface()`.
-    is_surface: bool,
+    /// Whether an overlay floor may be placed on this one (`Floor.supportsOverlay`).
+    pub supports_overlay: bool,
+    /// Whether this floor may be used as an overlay (`supportsBeingOverlaid`).
+    pub supports_being_overlaid: bool,
+    /// Whether units can draw shadows over this (`Floor.canShadow`).
+    pub can_shadow: bool,
+    /// Whether this overlay needs a solid surface (`Floor.needsSurface`).
+    pub needs_surface: bool,
+    /// If true, cores can be placed on this floor (`allowCorePlacement`).
+    pub allow_core_placement: bool,
+    /// If true, this ore may be placed on walls (`wallOre`).
+    pub wall_ore: bool,
+    /// Whether this ore generates in maps by default (`oreDefault`).
+    pub ore_default: bool,
+    /// Ore generation scale (`Floor.oreScale`).
+    pub ore_scale: f32,
+    /// Ore generation threshold (`Floor.oreThreshold`).
+    pub ore_threshold: f32,
 }
 
 impl Floor {
     pub fn new(name: impl Into<String>) -> Self {
         let mut block = Block::new(name);
         block.solid = false;
+        // `Floor(String)` constructor defaults.
+        block.placeable_liquid = true;
+        // Air has no overlay, so this only affects real floors later.
+        Floor::from_block(block)
+    }
+
+    /// Builds a floor from an already-configured [`Block`].
+    pub fn from_block(block: Block) -> Self {
         Floor {
-            block,
+            block: Arc::new(block),
             edge: "stone".to_string(),
             speed_multiplier: 1.0,
             drag_multiplier: 1.0,
@@ -285,25 +407,46 @@ impl Floor {
             is_liquid: false,
             overlay_alpha: 0.65,
             shallow: false,
-            is_surface: false,
+            supports_overlay: false,
+            supports_being_overlaid: true,
+            can_shadow: true,
+            needs_surface: true,
+            allow_core_placement: false,
+            wall_ore: false,
+            ore_default: false,
+            ore_scale: 24.0,
+            ore_threshold: 0.828,
         }
     }
 
-    /// Mirrors `Floor.hasSurface()`: solid floors count as surface, liquids do not.
-    pub fn has_surface(&self) -> bool {
-        self.is_surface || (!self.is_liquid && self.block.solid)
+    /// Mutable access to the underlying block (panics if it is already shared).
+    pub fn block_mut(&mut self) -> &mut Block {
+        Arc::get_mut(&mut self.block).expect("floor block is already shared")
     }
 
-    /// Whether this floor damages units standing on it.
-    pub fn hurts(&self) -> bool {
+    /// Mirrors `Floor.hasSurface()`: `!isLiquid && !solid`.
+    pub fn has_surface(&self) -> bool {
+        !self.is_liquid && !self.block.solid
+    }
+
+    /// Mirrors `Floor.damages()`: damage taken or a damaging status.
+    pub fn damages(&self) -> bool {
         self.damage_taken > 0.0
             || self.status.as_ref().map(|s| s.damage > 0.0).unwrap_or(false)
+    }
+
+    /// Alias kept for callers that used the earlier name.
+    pub fn hurts(&self) -> bool {
+        self.damages()
     }
 
     /// Whether this floor is deep enough to drown units.
     pub fn is_deep(&self) -> bool {
         self.drown_time > 0.0
     }
+
+    /// Called when this floor is assigned to a tile (`Floor.floorChanged`).
+    pub fn floor_changed(&self, _tile: &super::Tile) {}
 }
 
 impl Content for Floor {
@@ -350,10 +493,6 @@ impl UnlockableContent for Floor {
     fn lock(&self) {}
 }
 
-/// Unused import guard (Java's `ObjectSet` usage is for `Attributes`).
-#[allow(dead_code)]
-type Unused = ObjectSet<i16>;
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -390,8 +529,9 @@ mod tests {
 
     #[test]
     fn floors_report_liquid_and_surface() {
-        let mut f = Floor::new("water");
-        assert!(!f.has_surface());
+        let mut f = Floor::new("stone");
+        // `hasSurface()` is `!isLiquid && !solid`; plain floors are not solid.
+        assert!(f.has_surface());
         assert!(!f.hurts());
         assert!(!f.is_deep());
 
@@ -401,13 +541,15 @@ mod tests {
         assert!(!f.has_surface());
         assert!(f.is_deep());
 
-        let mut stone = Floor::new("stone");
-        stone.block.solid = true;
-        assert!(stone.has_surface());
+        let mut stone_block = Block::new("stone");
+        stone_block.solid = true;
+        let stone = Floor::from_block(stone_block);
+        // `hasSurface()` is `!isLiquid && !solid`.
+        assert!(!stone.has_surface());
 
         let mut magma = Floor::new("magma");
         magma.damage_taken = 0.5;
-        assert!(magma.hurts());
+        assert!(magma.damages() && magma.hurts());
     }
 
     #[test]

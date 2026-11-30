@@ -1,6 +1,97 @@
 //! Mirrors `arc.math.geom.Geometry` (the parts needed so far).
 
-use super::{Rect, Vec2};
+use crate::math::Mathf;
+
+use super::{Point2, Rect, Vec2};
+
+/// Points representing cardinal directions, starting at the left and going
+/// counter-clockwise (`Geometry.d4`).
+pub const D4: [Point2; 4] =
+    [Point2::new(1, 0), Point2::new(0, 1), Point2::new(-1, 0), Point2::new(0, -1)];
+
+/// Cardinal directions plus a center point (`Geometry.d4c`).
+pub const D4C: [Point2; 5] = [
+    Point2::new(1, 0),
+    Point2::new(0, 1),
+    Point2::new(-1, 0),
+    Point2::new(0, -1),
+    Point2::new(0, 0),
+];
+
+pub const D4X: [i32; 4] = [1, 0, -1, 0];
+pub const D4Y: [i32; 4] = [0, 1, 0, -1];
+
+/// Points representing 8 directions (`Geometry.d8`).
+pub const D8: [Point2; 8] = [
+    Point2::new(1, 0),
+    Point2::new(1, 1),
+    Point2::new(0, 1),
+    Point2::new(-1, 1),
+    Point2::new(-1, 0),
+    Point2::new(-1, -1),
+    Point2::new(0, -1),
+    Point2::new(1, -1),
+];
+
+/// The four diagonal directions (`Geometry.d8edge`).
+pub const D8EDGE: [Point2; 4] =
+    [Point2::new(1, 1), Point2::new(-1, 1), Point2::new(-1, -1), Point2::new(1, -1)];
+
+/// `Geometry.d4(int)`.
+pub fn d4(i: i32) -> Point2 {
+    D4[Mathf::mod_i(i, 4) as usize]
+}
+
+/// `Geometry.d4x(int)`.
+pub fn d4x(i: i32) -> i32 {
+    D4X[Mathf::mod_i(i, 4) as usize]
+}
+
+/// `Geometry.d4y(int)`.
+pub fn d4y(i: i32) -> i32 {
+    D4Y[Mathf::mod_i(i, 4) as usize]
+}
+
+/// `Geometry.d8(int)`.
+pub fn d8(i: i32) -> Point2 {
+    D8[Mathf::mod_i(i, 8) as usize]
+}
+
+/// `Geometry.d8edge(int)`.
+pub fn d8edge(i: i32) -> Point2 {
+    D8EDGE[Mathf::mod_i(i, 4) as usize]
+}
+
+/// `Geometry.circle(int, int, int, Intc2)`: every in-radius coordinate around
+/// `(x, y)` (unbounded, the caller clamps).
+pub fn circle(x: i32, y: i32, radius: i32, cons: &mut impl FnMut(i32, i32)) {
+    for dx in -radius..=radius {
+        for dy in -radius..=radius {
+            if Mathf::within_origin(dx as f32, dy as f32, radius as f32) {
+                cons(dx + x, dy + y);
+            }
+        }
+    }
+}
+
+/// `Geometry.circle(int, int, int, int, int, Intc2)`: clamped to a
+/// `width`×`height` grid.
+pub fn circle_bounded(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    radius: i32,
+    cons: &mut impl FnMut(i32, i32),
+) {
+    for dx in (x - radius).max(0)..=(x + radius).min(width - 1) {
+        for dy in (y - radius).max(0)..=(y + radius).min(height - 1) {
+            if Mathf::within(dx as f32, dy as f32, x as f32, y as f32, radius as f32) {
+                cons(dx, dy);
+            }
+        }
+    }
+}
 
 /// Checks for collisions between two rectangles and returns the delta vector
 /// that should be applied to `a`.

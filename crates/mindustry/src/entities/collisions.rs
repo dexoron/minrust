@@ -1,7 +1,8 @@
 //! Mirrors `mindustry.entities.EntityCollisions`.
 //!
-//! World tiles are not ported, so the static `solid`/`legsSolid`/`waterSolid`
-//! predicates are absent: every entry point takes a [`SolidPred`] instead.
+//! The static `solid`/`legsSolid`/`waterSolid` predicates take an explicit
+//! [`World`] (there is no global `Vars.world`); every entry point also accepts a
+//! [`SolidPred`] so callers can pass any of them as a closure.
 //!
 //! `QuadTree` is also not ported yet: [`EntityCollisions::update_physics`] and
 //! [`EntityCollisions::collide_group`] are TODO (they need the spatial index and
@@ -13,6 +14,7 @@ use arc::math::geom::{overlap, Rect, Vec2};
 use crate::VARS_TILESIZE;
 
 use super::comp::{Entityc, Hitboxc};
+use crate::world::World;
 use super::entity_group::EntityGroup;
 
 /// Moves in 1-unit chunks.
@@ -28,6 +30,24 @@ impl<F: Fn(i32, i32) -> bool> SolidPred for F {
     fn solid(&self, x: i32, y: i32) -> bool {
         self(x, y)
     }
+}
+
+/// `EntityCollisions.solid(int, int)`: out-of-bounds counts as solid.
+pub fn solid(world: &World, x: i32, y: i32) -> bool {
+    world.tile(x, y).map(|t| t.solid()).unwrap_or(true)
+}
+
+/// `EntityCollisions.legsSolid(int, int)`.
+pub fn legs_solid(world: &World, x: i32, y: i32) -> bool {
+    world.tile(x, y).map(|t| t.leg_solid()).unwrap_or(true)
+}
+
+/// `EntityCollisions.waterSolid(int, int)`.
+pub fn water_solid(world: &World, x: i32, y: i32) -> bool {
+    world
+        .tile(x, y)
+        .map(|t| t.solid() || !t.floor().is_liquid)
+        .unwrap_or(true)
 }
 
 /// A predicate that never reports a solid tile.
@@ -632,5 +652,42 @@ mod tests {
         let solid = |x: i32, y: i32| x == 1 && y == 0;
         assert!(c.overlaps_tile(&rect, Some(&solid)));
         assert!(!c.overlaps_tile(&rect, None));
+    }
+}
+
+#[cfg(test)]
+mod tile_predicate_tests {
+    use super::*;
+    use crate::content::blocks::Blocks;
+    use crate::ctype::ContentLoader;
+    use crate::world::Floor;
+    use std::sync::Arc;
+
+    fn world() -> World {
+        let mut loader = ContentLoader::new();
+        let blocks = Blocks::load(&mut loader);
+        World::new(4, 4, blocks.air_floor())
+    }
+
+    #[test]
+    fn predicates_use_world_tiles() {
+        let mut w = world();
+        assert!(!solid(&w, 0, 0));
+        assert!(solid(&w, -1, 0)); // out of bounds is solid
+        assert!(!legs_solid(&w, 0, 0));
+        // `waterSolid` is true for solid ground (i.e. not water).
+        assert!(water_solid(&w, 0, 0));
+
+        let mut water = Floor::new("water");
+        water.is_liquid = true;
+        w.set_floor(1, 1, Arc::new(water));
+        assert!(!water_solid(&w, 1, 1)); // liquid, no solid block
+
+        let mut wall_block = crate::world::Block::new("wall");
+        wall_block.solid = true;
+        let team = crate::game::team(0).clone();
+        w.set_block(2, 2, Arc::new(wall_block), team, 0);
+        assert!(solid(&w, 2, 2));
+        assert!(water_solid(&w, 2, 2));
     }
 }

@@ -58,7 +58,7 @@ Rust has no overloading: split Java overloads into distinct names, e.g.
 - When a dependency isn't ported yet, add a documented `TODO`/stub rather than
   silently changing behavior (existing stubs: `net.client()` treated as false,
   collision solidity, `Effect`/`Fx`, `CellLiquid.update`, `Statusc::status_floor`
-  (no world yet)).
+  (no world yet), `Building`/`Tile.build` (see World / tiles)).
 
 ## ECS pattern (critical)
 
@@ -124,6 +124,29 @@ is named `hit_impulse` to avoid clashing with `Physicsc::impulse`.
   `game::team(id)` (`Team.get` wraps the id through `u8`, like `(byte)id`).
 - `Mathf`'s global RNG is a `thread_local`; use `Mathf::rand_do(|r| ...)` and the
   `Mathf::random*` helpers.
+
+## World / tiles
+
+- **No `Vars.world`**: `Tile` stores the tile state and pure queries; any method
+  that reaches into neighbors/buildings (`setBlock`, `getLinkedTiles`, `nearby`,
+  darkness, raycasts) lives on `world::World` (Java `mindustry.core.World`, kept
+  under `world`). Call `world.set_block(x, y, block, team, rotation)` instead of
+  `tile.setBlock(...)`.
+- `Tiles::new(width, height, air)` / `World::new(width, height, air)` take the
+  air floor explicitly (no global `Blocks.air`). `content::Blocks::load`
+  registers `air` **first** so `Block::is_air()` (`id == 0`) matches Java.
+- `Floor.block` is `Arc<Block>` and is shared with the tiles that use it (Java
+  `Floor extends Block`). Configure the block before `Arc`-ing, or use
+  `Floor::from_block`/`Floor::block_mut`.
+- `Block::init_block(&mut self)` mirrors the size-dependent part of Java
+  `init()`/`afterPatch()` (`offset`, `sizeOffset`, default `health`); call it
+  after configuring a block, before sharing it.
+- Building support is a documented TODO: `Tile.build` is `Option<i32>` and
+  always `None`; placement assigns block references (incl. multiblock proxies)
+  but skips `changeBuild`/proximity, `Tile::solid()` ignores
+  `build.checkSolid()`, and `Tile::team()` returns `Team.derelict`.
+- `Tile`/`Tiles`/`World` use `isize`-free `i16` tile coords, Java `Math.round`
+  for `toTile`, and `Point2::pack` for packed positions.
 
 ## Assets / license
 

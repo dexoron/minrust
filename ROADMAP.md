@@ -6,7 +6,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 0 — Foundation (`arc` crate) — **DONE**
 - [x] `arc.math`: `Mathf`, `Angles`, `Rand`, `Interp`, `Scaled`, `WindowedMean`
-- [x] `arc.math.geom`: `Vec2`, `Rect`, `Geometry.overlap`, `QuadTree`
+- [x] `arc.math.geom`: `Vec2`, `Rect`, `Point2`, `Geometry` (`overlap`, `d4/d8`,
+      `circle`), `QuadTree`
       (more: `Vec3`, `Mat`, shapes)
 - [x] `arc.struct`: `Seq`, `ObjectMap`, `ObjectSet`, `IntMap`, `IntSet`, `Bits`
       (more: `GridBits`, primitive arrays `IntSeq`/`FloatSeq`/...)
@@ -32,8 +33,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] `Liquid.effect`/`particle_effect`/`vapor_effect`/`can_stay_on`/`react` wired
 
 ## Phase 2 — World
-- [ ] `world::Tile`, `world::Tiles`, `world::World`
-- [x] `world::Block` + `world::Floor` (data only)
+- [x] `world::Tile`, `world::Tiles`, `world::World` (tiles, floor/overlay data,
+      block placement incl. multiblock proxies, `Edges`-independent queries,
+      darkness, raycasts, map load/resize, `Blocks.air`) — building creation,
+      proximity and `changeBuild` are TODO until `Building` lands
+- [x] `world::Block` + `world::Floor` (data + `init_block` defaults)
 - [ ] Blocks: distribution, production, power, defense, storage, logic, ...
 - [~] `world.modules`: `BlockModule`, `ItemModule` (counts, stack helpers,
       flow statistics) done; `LiquidModule`/`PowerModule`/... pending

@@ -18,7 +18,7 @@ mod unit;
 
 pub use bullet::Bullet;
 pub use bullet_type::BulletType;
-pub use collisions::{EntityCollisions, NeverSolid, SolidPred};
+pub use collisions::{legs_solid, solid, water_solid, EntityCollisions, NeverSolid, SolidPred};
 pub use effect::Effect;
 pub use groups::Groups;
 pub use unit::Unit;
