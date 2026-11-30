@@ -266,6 +266,114 @@ impl EntityCollisions {
         }
     }
 
+    /// Collides one entity against every candidate in another group.
+    ///
+    /// This is the cross-group half Java gets from `Hitboxc.getCollisions`
+    /// (bullets query the team trees of other teams).
+    pub fn collide_with_group<A, T>(&mut self, entity: &mut A, group: &mut EntityGroup<T>)
+    where
+        A: Hitboxc,
+        T: Entityc + Hitboxc,
+    {
+        entity.hitbox(&mut self.r1);
+        self.r1.x += entity.last_x() - entity.get_x();
+        self.r1.y += entity.last_y() - entity.get_y();
+
+        entity.hitbox(&mut self.r2);
+        self.r2.merge(&self.r1);
+
+        let mut candidates = Vec::new();
+        group.query_tree(&self.r2, &mut candidates);
+
+        let entity_id = entity.id();
+        for candidate_id in candidates {
+            if candidate_id == entity_id {
+                continue;
+            }
+            let Some(candidate_index) = group.index_of_id(candidate_id) else {
+                continue;
+            };
+
+            let overlaps = {
+                let other = group.index(candidate_index);
+                other.hitbox(&mut self.r1);
+                self.r2.overlaps(&self.r1)
+            };
+            if !overlaps {
+                continue;
+            }
+
+            let mut point = Vec2::new(entity.get_x(), entity.get_y());
+            let mut other_rect = Rect::default();
+            group.index(candidate_index).hitbox(&mut other_rect);
+
+            // Narrow phase uses live hitboxes, as in `checkCollide`.
+            let a_hit = {
+                let mut r = Rect::default();
+                entity.hitbox(&mut r);
+                r
+            };
+            let a_last = (entity.last_x(), entity.last_y());
+            let a_pos = (entity.get_x(), entity.get_y());
+            let b_last = {
+                let b = group.index(candidate_index);
+                (b.last_x(), b.last_y())
+            };
+            let b_pos = {
+                let b = group.index(candidate_index);
+                (b.get_x(), b.get_y())
+            };
+
+            self.r1 = a_hit;
+            self.r1.x += a_last.0 - a_pos.0;
+            self.r1.y += a_last.1 - a_pos.1;
+
+            self.r2 = other_rect;
+            self.r2.x += b_last.0 - b_pos.0;
+            self.r2.y += b_last.1 - b_pos.1;
+
+            let collides = {
+                let b = group.index(candidate_index);
+                entity.collides(b) && b.collides(entity)
+            };
+            if !collides {
+                continue;
+            }
+
+            let vax = a_pos.0 - a_last.0;
+            let vay = a_pos.1 - a_last.1;
+            let vbx = b_pos.0 - b_last.0;
+            let vby = b_pos.1 - b_last.1;
+
+            let did_collide = self.r1.overlaps(&self.r2)
+                || Self::collide_rect(
+                    self.r1.x,
+                    self.r1.y,
+                    self.r1.width,
+                    self.r1.height,
+                    vax,
+                    vay,
+                    self.r2.x,
+                    self.r2.y,
+                    self.r2.width,
+                    self.r2.height,
+                    vbx,
+                    vby,
+                    &mut point,
+                );
+            if !did_collide {
+                continue;
+            }
+
+            let other = group.index_mut(candidate_index);
+            let other_dyn: &mut dyn Hitboxc = other;
+            entity.collision(other_dyn, point.x, point.y);
+            if !entity.is_added() {
+                return;
+            }
+        }
+    }
+
     fn update_collision<T: Entityc + Hitboxc>(&mut self, group: &mut EntityGroup<T>, index: usize) {
         let solid_id = group.index(index).id();
 
@@ -370,7 +478,7 @@ impl EntityCollisions {
         let collides = {
             let a = group.index(a_index);
             let b = group.index(b_index);
-            a.collides(b_id) && b.collides(a_id)
+            a.collides(b) && b.collides(a)
         };
         if !collides {
             return false;
@@ -402,8 +510,10 @@ impl EntityCollisions {
         let Some((a, b)) = group.pair_mut(a_index, b_index) else {
             return false;
         };
-        a.collision(b_id, point.x, point.y);
-        b.collision(a_id, point.x, point.y);
+        let b_dyn: &mut dyn Hitboxc = b;
+        a.collision(b_dyn, point.x, point.y);
+        let a_dyn: &mut dyn Hitboxc = a;
+        b.collision(a_dyn, point.x, point.y);
         true
     }
 }

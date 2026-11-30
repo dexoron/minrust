@@ -13,35 +13,44 @@
 
 use arc::math::geom::Rect;
 
+use super::bullet::Bullet;
 use super::entity_group::EntityGroup;
 use super::unit::Unit;
 
 /// Entity groups, in the order `GroupDefs` declares them.
 pub struct Groups {
     /// Java's `all` group excludes units, bullets, players, effect states and
-    /// power-graph updaters, so with only `Unit` ported it stays empty.
+    /// power-graph updaters, so with only `Unit`/`Bullet` ported it stays empty.
     pub all: EntityGroup<Unit>,
-    /// Spatial group with id mapping in Java; both are unported here.
+    /// Spatial + collide group in Java (`bullet`).
+    pub bullet: EntityGroup<Bullet>,
+    /// Spatial group with id mapping in Java; mapping is unported here.
     pub unit: EntityGroup<Unit>,
 }
 
 impl Groups {
-    /// Creates the groups; `unit` is spatial (Java `Groups.init` + team trees).
+    /// Creates the groups; `unit` and `bullet` are spatial.
     ///
     /// Java bounds come from `world.getQuadBounds`; the world is not ported, so
     /// pass the map bounds (and resize with [`Groups::resize_units`]).
     pub fn new(bounds: Rect) -> Self {
-        Groups { all: EntityGroup::new(), unit: EntityGroup::new_spatial(bounds) }
+        Groups {
+            all: EntityGroup::new(),
+            bullet: EntityGroup::new_spatial(bounds),
+            unit: EntityGroup::new_spatial(bounds),
+        }
     }
 
-    /// Mirrors `Groups.resize(...)` for the unit group.
+    /// Mirrors `Groups.resize(...)` for the spatial groups.
     pub fn resize_units(&mut self, x: f32, y: f32, w: f32, h: f32) {
         self.unit.resize(x, y, w, h);
+        self.bullet.resize(x, y, w, h);
     }
 
     /// Mirrors `Groups.clear()`.
     pub fn clear(&mut self) {
         self.all.clear();
+        self.bullet.clear();
         self.unit.clear();
     }
 
@@ -49,6 +58,11 @@ impl Groups {
     /// is `all` and `build`; `unit` is updated explicitly by the game loop.
     pub fn update(&mut self) {
         self.all.update();
+    }
+
+    /// Mirrors `Groups.bullet.updatePhysics()`.
+    pub fn update_bullet_physics(&mut self) {
+        self.bullet.update_physics();
     }
 
     /// Mirrors `Groups.unit.updatePhysics()`.
@@ -187,5 +201,53 @@ mod tests {
         assert_eq!(groups.unit.size(), 2);
         assert!(groups.unit.get_by_id(a_id).is_some());
         assert!(groups.unit.get_by_id(b_id).is_some());
+    }
+
+    #[test]
+    fn bullet_hits_unit_through_groups() {
+        let (s, team) = setup();
+        let mut groups = Groups::new(Rect::new(0.0, 0.0, 1000.0, 1000.0));
+
+        let mut ty = UnitType::new("dummy");
+        ty.health = 100.0;
+        ty.init();
+
+        let mut unit = spawn(&s, crate::game::team(2).clone());
+        unit.unit_type = Arc::new(ty);
+        unit.apply_type_defaults();
+        unit.set_xy(100.0, 100.0);
+        unit.hitbox_added();
+        let unit_id = Entityc::id(&unit);
+        groups.unit.add_spatial(unit);
+
+        let mut bty = crate::entities::BulletType::new("basic");
+        bty.damage = 30.0;
+        bty.speed = 0.0;
+        let mut bullet = crate::entities::Bullet::new(
+            Arc::new(bty),
+            team,
+            None,
+            100.0,
+            100.0,
+            0.0,
+            30.0,
+            0.0,
+            1.0,
+        );
+        bullet.hitbox_added();
+        let bullet_id = Entityc::id(&bullet);
+        groups.bullet.add_spatial(bullet);
+        groups.update_unit_physics();
+        groups.update_bullet_physics();
+
+        // Bullets query other teams' unit trees; cross-group collision.
+        let mut collisions = crate::entities::EntityCollisions::new();
+        let mut bullet = groups.bullet.remove_by_id(bullet_id).unwrap();
+        collisions.collide_with_group(&mut bullet, &mut groups.unit);
+
+        let unit = groups.unit.get_by_id(unit_id).unwrap();
+        assert!((crate::entities::Healthc::health(unit) - 70.0).abs() < 1e-4);
+        // Non-piercing bullets remove themselves after a hit.
+        assert!(!bullet.is_added());
     }
 }

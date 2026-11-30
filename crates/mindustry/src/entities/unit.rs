@@ -30,8 +30,7 @@ pub struct Unit {
     pub health: HealthComp,
     pub rot: RotComp,
     pub team: TeamComp,
-    pub hitbox: HitboxComp,
-    pub status: StatusComp,
+    pub hitbox: HitboxComp,    pub status: StatusComp,
     pub items: ItemsComp,
     pub physics: PhysicsComp,
     pub owner: OwnerComp,
@@ -199,13 +198,38 @@ impl Hitboxc for Unit {
     fn hit_size(&self) -> f32 {
         self.hitbox.hit_size
     }
-    /// Java `UnitComp.bounds()`.
-    fn collision(&mut self, _other_id: i32, _x: f32, _y: f32) {
-        // TODO: `controller.hit(bullet)` once controllers exist.
+    /// Java `UnitComp.collision(Hitboxc other, float x, float y)`.
+    fn collision(&mut self, _other: &mut dyn Hitboxc, _x: f32, _y: f32) {
+        // TODO: `controller.hit(bullet)` + bullet-specific `hit` handling once
+        // controllers and `BulletType` exist.
     }
-    fn collides(&self, _other_id: i32) -> bool {
+    fn collides(&self, other: &dyn Hitboxc) -> bool {
         // Java `UnitComp.collides` -> `hittable()`.
+        let _ = other;
         self.unit_type.hittable()
+    }
+    fn healthc_mut(&mut self) -> Option<&mut dyn Healthc> {
+        Some(self)
+    }
+    fn collision_team(&self) -> Option<Arc<Team>> {
+        Some(self.team.team.clone())
+    }
+    fn is_unit(&self) -> bool {
+        true
+    }
+    /// Java `Unit.checkTarget(air, ground)` (simplified: type flags only).
+    fn collision_check_target(&self, air: bool, ground: bool) -> bool {
+        if !self.unit_type.targetable {
+            return false;
+        }
+        if self.unit_type.flying {
+            air
+        } else {
+            ground
+        }
+    }
+    fn hit_impulse(&mut self, x: f32, y: f32) {
+        Physicsc::impulse(self, x, y);
     }
 }
 

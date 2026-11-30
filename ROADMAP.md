@@ -46,12 +46,17 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       `update_physics`/`query_tree`) + `EntityCollisions::collide_group`
 - [x] First real entity: `entities::Unit` (type defaults, update order, all
       ported components wired) + `entities::Groups` (`unit` spatial, `all`)
+- [x] Second entity: `entities::Bullet` + `entities::BulletType` (movement,
+      lifetime, pierce/sticky, `hitEntity` armor/lifesteal/knockback)
+- [x] Cross-group collision: `EntityCollisions::collide_with_group` (bullets vs
+      other teams' unit trees)
 - [x] `game::Team` + `TeamRegistry` (256 teams, deterministic placeholders,
       palettes) and global `teams()`/`team(id)` accessors
 - [ ] Remaining components (`entities::comp`, 49 total): `Unitc`,
       `Weaponsc`, `Shieldc`, `Builderc`, `Minerc`, ...
-- [ ] Remaining entities: `Building`, `Bullet`, `Puddle`, `Fire`, ...
-- [ ] Entity groups: `bullet`, `build`, `player`, ... + `QuadTree` spatial index
+- [ ] Remaining entities: `Building`, `Puddle`, `Fire`, ...
+- [ ] Entity groups: `build`, `player`, ... and per-team `TeamData` trees
+- [ ] Bullet tile raycast / splash / frags / effects (`BulletType` visuals)
 - [ ] Entity IO (`read`/`write`)
 
 ## Phase 4 — Game logic

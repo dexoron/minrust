@@ -8,11 +8,15 @@
 
 pub mod comp;
 
+mod bullet;
+mod bullet_type;
 mod collisions;
 mod entity_group;
 mod groups;
 mod unit;
 
+pub use bullet::Bullet;
+pub use bullet_type::BulletType;
 pub use collisions::{EntityCollisions, NeverSolid, SolidPred};
 pub use groups::Groups;
 pub use unit::Unit;

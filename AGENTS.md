@@ -104,6 +104,11 @@ proxies because the group owns its entities, so resolve candidates with
 `get_by_id` / `query_tree` + `index_of_id`. Use `pair_mut(a, b)` when both sides
 of a collision need `&mut`.
 
+`Hitboxc::collision` takes `&mut dyn Hitboxc` (Java's `instanceof`), and the
+optional hooks `healthc_mut` / `collision_team` / `is_unit` /
+`collision_check_target` stand in for `instanceof Healthc/Teamc/Unit`. `impulse`
+is named `hit_impulse` to avoid clashing with `Physicsc::impulse`.
+
 ## Content system
 
 - Registration is **explicit**: `ContentLoader::handle_content(arc.clone())`; there
