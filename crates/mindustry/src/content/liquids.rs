@@ -5,16 +5,14 @@ use std::sync::Arc;
 use arc::graphics::Color;
 
 use crate::content::status_effects::StatusEffects;
-use crate::ctype::ContentLoader;
-use crate::r#type::Liquid;
+use crate::ctype::{Content, ContentLoader, ContentType};
+use crate::r#type::{CellLiquid, Liquid};
 
 /// All base-game liquids. Load order (and therefore liquid id) matches
 /// `Liquids.load()`.
 ///
-/// TODO: `effect` (StatusEffect) and the `CellLiquid` behaviour of `neoplasm`
-/// (`update`, `spreadTarget`, `canStayOn`) are not wired up yet; they depend on
-/// the not-yet-ported StatusEffect/Effect/Puddle types. The liquid properties
-/// below are complete.
+/// `neoplasm` is a `CellLiquid` (spreads into water); its puddle `update` and
+/// `drawPuddle` are TODO until `Puddle`/`Tile` exist.
 pub struct Liquids {
     pub water: Arc<Liquid>,
     pub slag: Arc<Liquid>,
@@ -62,6 +60,15 @@ impl Liquids {
             l.gas_color = Color::value_of("c1e8f5");
             l.effect = Some(status.freezing.clone());
         });
+        // Neoplasm is a `CellLiquid` that spreads into water. Water/oil/cryofluid
+        // are already registered, so their ids are known. Java's arkycite
+        // initializer adds *itself* to `neoplasm.canStayOn`; since liquids are
+        // immutable once shared, that id is predicted from the fixed load order
+        // (neoplasm is registered now, arkycite immediately after).
+        let water_id = water.id();
+        let oil_id = oil.id();
+        let cryofluid_id = cryofluid.id();
+        let arkycite_id = (loader.get_by(ContentType::Liquid).len() + 1) as i16;
         let neoplasm = make(loader, "neoplasm", "c33e2b", false, |l| {
             l.heat_capacity = 0.4;
             l.temperature = 0.54;
@@ -71,6 +78,18 @@ impl Liquids {
             l.move_through_blocks = true;
             l.incinerable = false;
             l.block_reactive = false;
+
+            let mut cell = CellLiquid::new();
+            cell.color_from = Color::value_of("e8803f");
+            cell.color_to = Color::value_of("8c1225");
+            cell.spread_target = Some(water_id);
+            l.cell = Some(cell);
+
+            // `canStayOn.addAll(water, oil, cryofluid)` + arkycite's `add(this)`.
+            l.can_stay_on.add(water_id);
+            l.can_stay_on.add(oil_id);
+            l.can_stay_on.add(cryofluid_id);
+            l.can_stay_on.add(arkycite_id);
         });
         let arkycite = make(loader, "arkycite", "84a94b", false, |l| {
             l.flammability = 0.4;

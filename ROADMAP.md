@@ -15,18 +15,23 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [ ] `arc` ECS base: `EntityComponent`, `Entityc`, component lifecycle
 - [ ] `arc` IO: `Reads`/`Writes` streams, `TypeIO`
 
-## Phase 1 — Content type system (`mindustry.ctype`, `mindustry.type`)
+## Phase 1 — Content type system (`mindustry.ctype`, `mindustry.type`) — **DONE**
 - [x] `ctype::ContentType`
 - [x] `ctype::Content`, `MappableContent`, `UnlockableContent` (as traits) + `ContentBase`
 - [x] Content registry/loader (`ContentLoader`, analogue of `Vars.content`)
-- [~] `type`: `Item`, `Liquid`, `ItemStack`, `LiquidStack`, `Category`,
-      `StatusEffect` (+ `StatusEntry`, transition handlers), partial `UnitType`;
-      `Block`, full `UnitType`, `BulletType` still todo- [x] Content instances: `content::Items` (22 items), `content::Liquids` (11 liquids),
-      `content::StatusEffects` (23 effects) registered via `ContentLoader`;
-      `Liquid.effect` wired; `Effect`/`Fx`/`CellLiquid` pending
+- [x] `type`: `Item`, `Liquid` (+ `CellLiquid`), `ItemStack`, `LiquidStack`,
+      `Category`, `StatusEffect` (+ `StatusEntry`, transition handlers),
+      `UnitType` (full simulation fields), `BulletType` (simulation subset)
+- [x] `world::Block` + `world::Floor` (content data; drawing/networks TODO)
+- [x] `entities::Effect` + `content::Fx` (headless no-ops; renderers TODO)
+- [x] Content instances: `content::Items` (22), `content::Liquids` (11,
+      neoplasm is a `CellLiquid` spreading into water), `content::StatusEffects`
+      (23), all registered via `ContentLoader`
+- [x] `Liquid.effect`/`particle_effect`/`vapor_effect`/`can_stay_on`/`react` wired
 
 ## Phase 2 — World
-- [ ] `world::Tile`, `world::Tiles`, `world::World`, `world::Block`
+- [ ] `world::Tile`, `world::Tiles`, `world::World`
+- [x] `world::Block` + `world::Floor` (data only)
 - [ ] Blocks: distribution, production, power, defense, storage, logic, ...
 - [~] `world.modules`: `BlockModule`, `ItemModule` (counts, stack helpers,
       flow statistics) done; `LiquidModule`/`PowerModule`/... pending

@@ -457,7 +457,7 @@ mod tests {
 
         let mut unit_ty = UnitType::new("dummy");
         unit_ty.health = 100.0;
-        unit_ty.init();
+        unit_ty.setup();
         let refs = StatusRefs::new(s.none.clone(), s.boss.clone(), s.dynamic.clone());
         let mut u = Unit::new(Arc::new(unit_ty), team2, refs);
         u.set_xy(0.0, 0.0);
@@ -484,7 +484,7 @@ mod tests {
 
         let mut unit_ty = UnitType::new("dummy");
         unit_ty.health = 100.0;
-        unit_ty.init();
+        unit_ty.setup();
         let refs = StatusRefs::new(s.none.clone(), s.boss.clone(), s.dynamic.clone());
         let mut u = Unit::new(Arc::new(unit_ty), team2, refs);
         u.hitbox_added();
@@ -505,7 +505,7 @@ mod tests {
         let s = statuses();
         let team = crate::game::team(1).clone();
         let mut unit_ty = UnitType::new("dummy");
-        unit_ty.init();
+        unit_ty.setup();
         let refs = StatusRefs::new(s.none.clone(), s.boss.clone(), s.dynamic.clone());
         let mut u = Unit::new(Arc::new(unit_ty), team.clone(), refs);
         u.hitbox_added();
@@ -539,7 +539,7 @@ mod tests {
         ty.sticky_extra_lifetime = 30.0;
 
         let mut unit_ty = UnitType::new("dummy");
-        unit_ty.init();
+        unit_ty.setup();
         let refs = StatusRefs::new(s.none.clone(), s.boss.clone(), s.dynamic.clone());
         let mut u = Unit::new(Arc::new(unit_ty), team2, refs);
         u.set_xy(5.0, 5.0);

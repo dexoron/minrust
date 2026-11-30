@@ -53,8 +53,16 @@ assets/        temporary game assets (from Mindustry, GPL-3) — to be replaced
   Java constructor side effects into `Vars.content`.
 * One-time field normalization that Java performs in `Content.init()` (e.g.
   `Liquid.init()` for gases) is exposed as an inherent `&mut self` method called
-  before the object is shared (`Liquid::setup`), since the `Content::init`
-  trait method takes `&self`.
+  before the object is shared (`Liquid::setup`, `UnitType::setup`), since the
+  `Content::init` trait method takes `&self`.
+
+### Phase status
+
+Phase 0 (Arc foundation) and Phase 1 (content type system) are complete:
+`ctype`, all `type` classes (`Item`, `Liquid`/`CellLiquid`, `ItemStack`,
+`LiquidStack`, `Category`, `StatusEffect`, `UnitType`, `BulletType`),
+`world::Block`/`Floor` and the `Effect`/`Fx` placeholders are ported and
+registered through `ContentLoader`. See `ROADMAP.md` for the current phase.
 
 ## Building
 

@@ -5,10 +5,12 @@ use std::cmp::Ordering;
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 
 use arc::graphics::Color;
+use arc::structs::ObjectSet;
 use arc::util::Time;
 
 use crate::ctype::{Content, ContentBase, ContentType, MappableContent, UnlockableContent};
-use crate::r#type::StatusEffect;
+use crate::entities::Effect;
+use crate::r#type::{CellLiquid, StatusEffect};
 use std::sync::Arc;
 
 /// A better name for this class would be "fluid", but it's too late for that.
@@ -66,8 +68,14 @@ pub struct Liquid {
     pub hidden: bool,
     /// The associated status effect.
     pub effect: Option<Arc<StatusEffect>>,
-    // TODO: `particleEffect`, `vaporEffect`, `canStayOn` once
-    // Effect / ObjectSet<Liquid> are ported.
+    /// Effect shown in puddles (`None` == `Fx.none`).
+    pub particle_effect: Option<Arc<Effect>>,
+    /// Effect when this liquid vaporizes (`None` == `Fx.vapor`).
+    pub vapor_effect: Option<Arc<Effect>>,
+    /// Liquids this puddle can stay on (e.g. oil on water); stored as ids.
+    pub can_stay_on: ObjectSet<i16>,
+    /// Cell-liquid behaviour, set for [`CellLiquid`](crate::r#type::CellLiquid).
+    pub cell: Option<CellLiquid>,
 }
 
 impl Liquid {
@@ -112,6 +120,10 @@ impl Liquid {
             cap_puddles: true,
             hidden: false,
             effect: None,
+            particle_effect: None,
+            vapor_effect: None,
+            can_stay_on: ObjectSet::new(),
+            cell: None,
         }
     }
 
@@ -150,7 +162,34 @@ impl Liquid {
     }
 
     pub fn bar_color(&self) -> Color {
-        self.bar_color.unwrap_or(self.color)
+        if let Some(bar) = self.bar_color {
+            bar
+        } else {
+            self.color
+        }
+    }
+
+    /// Mirrors `Liquid.react(Liquid, amount, tile, x, y)`; `amount` is the
+    /// returned absorption. Cell liquids absorb their spread target.
+    ///
+    /// TODO: the `Tile`/coordinates arguments are unused upstream except by
+    /// subclasses, so they are omitted until `world` exists.
+    pub fn react(&self, other_id: i16, amount: f32) -> f32 {
+        match &self.cell {
+            Some(cell) => cell.react(other_id, amount),
+            None => 0.0,
+        }
+    }
+
+    /// Whether this liquid can stay on `other` (Java `canStayOn`).
+    pub fn can_stay_on(&self, other_id: i16) -> bool {
+        self.can_stay_on.contains(&other_id)
+    }
+
+    /// Whether this liquid will boil in this global environment
+    /// (`Attribute.heat` is not ported, so the ambient heat is 0).
+    pub fn will_boil(&self) -> bool {
+        0.0 >= self.boil_point
     }
 }
 

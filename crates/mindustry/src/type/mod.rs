@@ -1,6 +1,7 @@
 //! Mirrors `mindustry.type`.
 
 mod category;
+mod cell_liquid;
 mod item;
 mod item_stack;
 mod liquid;
@@ -9,6 +10,7 @@ mod status_effect;
 mod unit_type;
 
 pub use category::Category;
+pub use cell_liquid::CellLiquid;
 pub use item::Item;
 pub use item_stack::ItemStack;
 pub use liquid::Liquid;

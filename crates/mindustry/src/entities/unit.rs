@@ -325,14 +325,15 @@ mod tests {
         ty.health = 150.0;
         ty.hit_size = 8.0;
         ty.drag = 0.2;
-        ty.init();
+        ty.setup();
 
         let u = unit(ty, &s, team);
         assert_eq!(u.max_health(), 150.0);
         assert_eq!(u.health(), 150.0);
         assert_eq!(u.hit_size(), 8.0);
         assert_eq!(u.drag(), 0.2);
-        assert_eq!(u.item_capacity(), 32);
+        // Mathf.round(8*4, 10) = (32/10)*10 = 30
+        assert_eq!(u.item_capacity(), 30);
         assert!(u.is_grounded());
         assert_eq!(u.bounds(), 16.0);
         assert_eq!(u.team().name, "sharded");
@@ -343,7 +344,7 @@ mod tests {
         let (s, team) = setup();
         let mut ty = UnitType::new("flare");
         ty.flying = true;
-        ty.init();
+        ty.setup();
 
         let u = unit(ty, &s, team);
         assert_eq!(u.elevation(), 1.0);
@@ -354,7 +355,7 @@ mod tests {
     fn update_runs_component_lifecycle() {
         let (s, team) = setup();
         let mut ty = UnitType::new("dagger");
-        ty.init();
+        ty.setup();
         let mut u = unit(ty, &s, team);
         u.add();
         assert!(u.is_added());
@@ -386,7 +387,7 @@ mod tests {
         let mut ty = UnitType::new("dagger");
         ty.health = 100.0;
         ty.immunities.add(s.burning.id());
-        ty.init();
+        ty.setup();
         let mut u = unit(ty, &s, team);
 
         u.apply_duration(&s.melting, 10.0); // 0.3 dmg/t

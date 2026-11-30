@@ -19,4 +19,5 @@ impl Pal {
     pub const HEAL: Color = Color::from_rgba8888(0x98ffa9ff);
     pub const ACCENT: Color = Color::from_rgba8888(0xffd37fff);
     pub const GRAY: Color = Color::from_rgba8888(0x454545ff);
+    pub const POWER_LIGHT: Color = Color::from_rgba8888(0xfbd367ff);
 }

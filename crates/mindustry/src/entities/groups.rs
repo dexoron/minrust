@@ -90,7 +90,7 @@ mod tests {
 
     fn spawn(s: &StatusEffects, team: Arc<crate::game::Team>) -> Unit {
         let mut ty = UnitType::new("dagger");
-        ty.init();
+        ty.setup();
         let refs = StatusRefs::new(s.none.clone(), s.boss.clone(), s.dynamic.clone());
         Unit::new(Arc::new(ty), team, refs)
     }
@@ -210,7 +210,7 @@ mod tests {
 
         let mut ty = UnitType::new("dummy");
         ty.health = 100.0;
-        ty.init();
+        ty.setup();
 
         let mut unit = spawn(&s, crate::game::team(2).clone());
         unit.unit_type = Arc::new(ty);

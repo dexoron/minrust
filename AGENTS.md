@@ -116,7 +116,7 @@ is named `hit_impulse` to avoid clashing with `Physicsc::impulse`.
   `Send + Sync` via `ContentBase`/atomics/`Mutex`.
 - Mutable state that Java fills during `init()` is either behind `Mutex`
   (`StatusEffect` affinities/transitions) or applied by an inherent `&mut self`
-  method **before** wrapping in `Arc` (`Liquid::setup`), because the
+  method **before** wrapping in `Arc` (`Liquid::setup`, `UnitType::setup`), because the
   `Content::init(&self)` trait method cannot mutate.
 - **Content load order == ids** (save/network stable). Never reorder the bodies of
   `content::Items::load`, `Liquids::load`, `StatusEffects::load`.

@@ -4,6 +4,8 @@
 //! constructor side effects. Here each becomes a struct of `Arc` handles filled
 //! in by a `load` function that registers everything with a [`ContentLoader`].
 
+pub mod fx;
 pub mod items;
 pub mod liquids;
+mod phase1_tests;
 pub mod status_effects;
