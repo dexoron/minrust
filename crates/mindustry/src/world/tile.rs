@@ -10,9 +10,10 @@
 //!   [`World`](crate::world::World);
 //! * rendering/event hooks (`recache`, `Events.fire`) are headless no-ops.
 //!
-//! `Tile.build` is a forward reference: Java stores a `Building` reference,
-//! but `Building` is not ported yet. The id slot is kept here (a `Building`
-//! will own the id when it lands) and is always `None` for now.
+//! `Tile.build` stores a [`BuildId`](super::BuildId) into the world's building
+//! arena (Java stores a live `Building` reference). Methods that need to
+//! resolve it (`team`, `isCenter`, `centerX/Y`, `solid`'s `checkSolid` branch)
+//! live on [`World`](crate::world::World) because they need the arena.
 
 use std::sync::Arc;
 
@@ -36,8 +37,9 @@ pub struct Tile {
     /// Extra block data, like `data` but 4 bytes wide (`Tile.extraData`).
     pub extra_data: i32,
 
-    /// Tile entity. Java stores a `Building`; not ported yet (`Tile.build`).
-    pub build: Option<i32>,
+    /// Tile entity id (`Tile.build`); resolved through
+    /// [`World::building`](super::World::building).
+    pub build: Option<super::BuildId>,
 
     pub x: i16,
     pub y: i16,
@@ -191,8 +193,8 @@ impl Tile {
 
     /// `Tile.getFlammability()`.
     ///
-    /// The building branch (`build.items`/`build.liquids`) needs `Building`,
-    /// which is not ported yet; with no buildings this returns the floor part.
+    /// The building branch (`build.items`/`build.liquids`) needs the building
+    /// arena; for now only the floor part is implemented.
     pub fn get_flammability(&self) -> f32 {
         if self.block.is_air() {
             self.floor
@@ -251,19 +253,20 @@ impl Tile {
         self.block = block;
     }
 
-    /// `Tile.team()`: buildings are not ported, so this is `Team.derelict`.
+    /// `Tile.team()`.
     ///
-    /// TODO(building): return the building's team once `Building` lands.
+    /// TODO(building): use [`World::tile_team`](super::World::tile_team) —
+    /// resolving the building needs the world's building arena, which `Tile`
+    /// does not hold.
     pub fn team(&self) -> &Arc<Team> {
         crate::game::team(0)
     }
 
-    /// `Tile.setTeam(Team)`.
-    ///
-    /// TODO(building): forward to the building.
+    /// `Tile.setTeam(Team)` — needs the building arena (TODO).
     pub fn set_team(&mut self, _team: Arc<Team>) {}
 
-    /// `Tile.isCenter()`: always true while buildings are unported.
+    /// `Tile.isCenter()` — the building-aware version is
+    /// [`World::is_center`](super::World::is_center).
     pub fn is_center(&self) -> bool {
         self.build.is_none()
     }
@@ -320,7 +323,10 @@ impl Tile {
         self.block.update || self.block.destructible
     }
 
-    /// Whether this tile is solid (`Tile.solid()`); building solidity is TODO.
+    /// Whether this tile is solid (`Tile.solid()`).
+    ///
+    /// The `build.checkSolid()` branch needs the building arena; use
+    /// [`World::solid`](super::World::solid) for the full check.
     pub fn solid(&self) -> bool {
         self.block.solid || self.floor.block.solid
     }

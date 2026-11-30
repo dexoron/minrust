@@ -8,23 +8,30 @@
 //! * `isInMapArea` only checks tile bounds (no `limitMapArea` rect);
 //! * `getDarkness` implements the tile-data part only (no border/sector
 //!   blending);
-//! * `endMapLoad` does not resize `Groups` or update building proximity;
+//! * `endMapLoad` does not resize `Groups`;
 //! * `addDarkness` is fully ported.
 //!
-//! Buildings are not ported: `Tile.build` is always `None`, so placement only
-//! assigns block references (including multiblock proxies) and skips the
-//! `changeBuild`/proximity machinery. That machinery is a documented TODO for
-//! the `Building` port.
+//! Buildings live in a world-owned arena (`Tile::build` is a [`BuildId`]);
+//! placement mirrors `Tile.setBlock`/`preChanged`/`changeBuild`/`changed`,
+//! including multiblock proxies and proximity. Power graphs live in a
+//! world-owned arena and refer to buildings by id (see
+//! [`world::blocks::power`](super::blocks::power)).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use arc::math::Mathf;
 use arc::math::geom::{Point2, Rect};
 
 use crate::game::Team;
+use crate::r#type::{Item, Liquid};
 use crate::VARS_TILESIZE;
 
-use super::{Block, Floor, Tile, Tiles};
+use super::blocks::power::PowerGraph;
+use super::building::Building;
+use super::edges::edges;
+use super::modules::PowerModule;
+use super::{Block, BuildId, Floor, Tile, Tiles};
 
 /// Mirrors `Vars.finalWorldBounds`.
 pub const FINAL_WORLD_BOUNDS: f32 = 250.0;
@@ -45,6 +52,16 @@ pub struct World {
     invalid_map: bool,
 
     air: Arc<Floor>,
+
+    /// Buildings, indexed by [`BuildId`]; `None` slots are free.
+    pub(crate) buildings: Vec<Option<Building>>,
+    pub(crate) free_buildings: Vec<usize>,
+    /// Item catalog used when creating `ItemModule`s.
+    pub(crate) item_catalog: Arc<Vec<Arc<Item>>>,
+    /// Liquid catalog used when creating `LiquidModule`s.
+    pub(crate) liquid_catalog: Arc<Vec<Arc<Liquid>>>,
+    /// Power graph arena.
+    pub(crate) graphs: Vec<PowerGraph>,
 }
 
 impl World {
@@ -57,7 +74,30 @@ impl World {
             generating: false,
             invalid_map: false,
             air,
+            buildings: Vec::new(),
+            free_buildings: Vec::new(),
+            item_catalog: Arc::new(Vec::new()),
+            liquid_catalog: Arc::new(Vec::new()),
+            graphs: Vec::new(),
         }
+    }
+
+    /// Installs the item/liquid catalogs used to create building modules.
+    pub fn set_catalogs(
+        &mut self,
+        items: Arc<Vec<Arc<Item>>>,
+        liquids: Arc<Vec<Arc<Liquid>>>,
+    ) {
+        self.item_catalog = items;
+        self.liquid_catalog = liquids;
+    }
+
+    pub fn item_catalog(&self) -> &Arc<Vec<Arc<Item>>> {
+        &self.item_catalog
+    }
+
+    pub fn liquid_catalog(&self) -> &Arc<Vec<Arc<Liquid>>> {
+        &self.liquid_catalog
     }
 
     /// The air floor used for empty tiles / out-of-bounds lookups.
@@ -73,7 +113,38 @@ impl World {
 
     /// `World.solid(int, int)`: out-of-bounds counts as solid.
     pub fn solid(&self, x: i32, y: i32) -> bool {
-        self.tile(x, y).map(|t| t.solid()).unwrap_or(true)
+        match self.tile(x, y) {
+            Some(t) => {
+                t.solid()
+                    || t.build
+                        .and_then(|id| self.building(id))
+                        .map(|b| b.check_solid())
+                        .unwrap_or(false)
+            }
+            None => true,
+        }
+    }
+
+    /// `Tile.team()` — the building's team, or `Team.derelict`.
+    pub fn tile_team(&self, x: i32, y: i32) -> Arc<Team> {
+        self.build(x, y)
+            .map(|b| b.team.team.clone())
+            .unwrap_or_else(|| crate::game::team(0).clone())
+    }
+
+    /// `Tile.isCenter()`.
+    pub fn is_center(&self, x: i32, y: i32) -> bool {
+        match self.build(x, y) {
+            Some(b) => b.tile_x as i32 == x && b.tile_y as i32 == y,
+            None => true,
+        }
+    }
+
+    /// `Tile.centerX()`/`Tile.centerY()`.
+    pub fn center_tile(&self, x: i32, y: i32) -> (i32, i32) {
+        self.build(x, y)
+            .map(|b| (b.tile_x as i32, b.tile_y as i32))
+            .unwrap_or((x, y))
     }
 
     /// `World.passable(int, int)`.
@@ -156,14 +227,13 @@ impl World {
         self.tile(Mathf::round(x / VARS_TILESIZE), Mathf::round(y / VARS_TILESIZE))
     }
 
-    /// The building id on a tile (Java `World.build(int, int)`); buildings are
-    /// not ported, so this is the forward-reference id.
-    pub fn build_id(&self, x: i32, y: i32) -> Option<i32> {
+    /// The building id on a tile (Java `World.build(int, int)`).
+    pub fn build_id(&self, x: i32, y: i32) -> Option<BuildId> {
         self.tile(x, y).and_then(|t| t.build)
     }
 
     /// `World.build(int pos)`.
-    pub fn build_id_pos(&self, pos: i32) -> Option<i32> {
+    pub fn build_id_pos(&self, pos: i32) -> Option<BuildId> {
         self.tile_pos(pos).and_then(|t| t.build)
     }
 
@@ -173,8 +243,270 @@ impl World {
     }
 
     /// `World.buildWorld(float, float)`.
-    pub fn build_world(&self, x: f32, y: f32) -> Option<i32> {
+    pub fn build_world(&self, x: f32, y: f32) -> Option<BuildId> {
         self.build_id(Mathf::round(x / VARS_TILESIZE), Mathf::round(y / VARS_TILESIZE))
+    }
+
+    // --- buildings --------------------------------------------------------
+
+    /// Resolves a [`BuildId`] to its building (`Groups.build` lookup).
+    pub fn building(&self, id: BuildId) -> Option<&Building> {
+        self.buildings.get(id as usize).and_then(|b| b.as_ref())
+    }
+
+    /// Mutable [`World::building`].
+    pub fn building_mut(&mut self, id: BuildId) -> Option<&mut Building> {
+        self.buildings.get_mut(id as usize).and_then(|b| b.as_mut())
+    }
+
+    /// `world.build(int, int)`.
+    pub fn build(&self, x: i32, y: i32) -> Option<&Building> {
+        self.build_id(x, y).and_then(|id| self.building(id))
+    }
+
+    /// Mutable [`World::build`].
+    pub fn build_mut(&mut self, x: i32, y: i32) -> Option<&mut Building> {
+        let id = self.build_id(x, y)?;
+        self.building_mut(id)
+    }
+
+    /// `world.build(int pos)`.
+    pub fn build_pos(&self, pos: i32) -> Option<&Building> {
+        self.build_id_pos(pos).and_then(|id| self.building(id))
+    }
+
+    /// All live buildings, in arena order.
+    pub fn each_building(&self) -> impl Iterator<Item = &Building> {
+        self.buildings.iter().filter_map(|b| b.as_ref())
+    }
+
+    /// Number of allocated building slots (including free ones).
+    pub fn building_slots(&self) -> usize {
+        self.buildings.len()
+    }
+
+    fn alloc_building_slot(&mut self) -> usize {
+        if let Some(i) = self.free_buildings.pop() {
+            i
+        } else {
+            self.buildings.push(None);
+            self.buildings.len() - 1
+        }
+    }
+
+    /// Creates a building at a tile and registers it (Java `Block.newBuilding()`
+    /// + `Building.init`). Does not run proximity; [`World::set_block`] does.
+    pub fn spawn_building(
+        &mut self,
+        x: i32,
+        y: i32,
+        block: Arc<Block>,
+        team: Arc<Team>,
+        rotation: i32,
+    ) -> BuildId {
+        let id = self.alloc_building_slot() as BuildId;
+        let mut building = Building::create(
+            id,
+            block.clone(),
+            team,
+            x,
+            y,
+            rotation,
+            self.item_catalog.clone(),
+            self.liquid_catalog.clone(),
+        );
+
+        if block.has_power {
+            let graph = self.new_power_graph();
+            let mut power = PowerModule::new();
+            power.graph = Some(graph);
+            building.power = Some(power);
+        }
+
+        self.buildings[id as usize] = Some(building);
+
+        if block.has_power {
+            let graph = self.building(id).unwrap().power.as_ref().unwrap().graph.unwrap();
+            self.power_add(graph, id);
+            self.power_check_add(graph);
+        }
+
+        // `init(tile, team, block.update && !state.isEditor(), rotation)`.
+        if block.update {
+            crate::entities::comp::Entityc::add(self.building_mut(id).unwrap());
+        }
+        self.building_mut(id).unwrap().check_allow_update();
+
+        id
+    }
+
+    /// Removes a building from the arena, proximity and power graph.
+    pub fn remove_building(&mut self, id: BuildId) {
+        if self.building(id).is_none() {
+            return;
+        }
+
+        self.building_mut(id).unwrap().on_removed();
+        self.remove_from_proximity(id);
+
+        self.buildings[id as usize] = None;
+        self.free_buildings.push(id as usize);
+    }
+
+    /// `BuildingComp.destroy()`: kills the building and clears its tile.
+    pub fn destroy_building(&mut self, id: BuildId) {
+        let Some((x, y, dead)) = self
+            .building(id)
+            .map(|b| (b.tile_x as i32, b.tile_y as i32, b.dead))
+        else {
+            return;
+        };
+        if !dead {
+            self.building_mut(id).unwrap().killed();
+        }
+        self.set_air(x, y);
+    }
+
+    /// `BuildingComp.add()`/`remove()` via the entity trait.
+    pub fn add_building_to_group(&mut self, id: BuildId) {
+        if let Some(b) = self.building_mut(id) {
+            crate::entities::comp::Entityc::add(b);
+        }
+    }
+
+    /// `BuildingComp.remove()` via the entity trait.
+    pub fn remove_building_from_group(&mut self, id: BuildId) {
+        if let Some(b) = self.building_mut(id) {
+            crate::entities::comp::Entityc::remove(b);
+        }
+    }
+
+    /// `BuildingComp.nearby(int dx, int dy)`.
+    pub fn build_nearby(&self, id: BuildId, dx: i32, dy: i32) -> Option<BuildId> {
+        let b = self.building(id)?;
+        self.build_id(b.tile_x as i32 + dx, b.tile_y as i32 + dy)
+    }
+
+    /// `BuildingComp.front()`/`back()`/`left()`/`right()`.
+    pub fn build_side(&self, id: BuildId, rotation_offset: i32) -> Option<BuildId> {
+        let b = self.building(id)?;
+        let trns = b.block.size / 2 + 1;
+        let d = arc::math::geom::d4(Mathf::mod_i(b.rotation + rotation_offset, 4));
+        self.build_nearby(id, d.x * trns, d.y * trns)
+    }
+
+    // --- proximity --------------------------------------------------------
+
+    /// Buildings sharing an edge with `id` (same team), including duplicates
+    /// removed, in `Edges` order.
+    fn edge_buildings(&self, id: BuildId) -> Vec<BuildId> {
+        let Some(b) = self.building(id) else {
+            return Vec::new();
+        };
+        let (tx, ty) = (b.tile_x as i32, b.tile_y as i32);
+        let team = b.team.team.id;
+        let mut set = HashSet::new();
+        let mut out = Vec::new();
+        for p in edges(b.block.size) {
+            if let Some(other) = self.build(tx + p.x, ty + p.y) {
+                if other.team.team.id == team && set.insert(other.id) {
+                    out.push(other.id);
+                }
+            }
+        }
+        out
+    }
+
+    /// `BuildingComp.updateProximity()`.
+    pub fn update_proximity(&mut self, id: BuildId) {
+        let nearby = self.edge_buildings(id);
+
+        for &other in &nearby {
+            if let Some(o) = self.building_mut(other) {
+                if !o.proximity.contains(&id) {
+                    o.proximity.push(id);
+                }
+            }
+        }
+
+        if let Some(b) = self.building_mut(id) {
+            b.proximity.clear();
+            b.proximity.extend_from_slice(&nearby);
+            b.on_proximity_added();
+            b.on_proximity_update();
+        }
+
+        for &other in &nearby {
+            if let Some(o) = self.building_mut(other) {
+                o.on_proximity_update();
+            }
+        }
+
+        self.update_power_graph_connections(id);
+    }
+
+    /// `BuildingComp.updatePowerGraph()`.
+    pub fn update_power_graph_connections(&mut self, id: BuildId) {
+        let Some(graph) = self.power_graph_of(id) else {
+            return;
+        };
+        for other in self.power_get_connections(id) {
+            if let Some(other_graph) = self.power_graph_of(other) {
+                self.power_add_graph(other_graph, graph);
+            }
+        }
+    }
+
+    /// `BuildingComp.removeFromProximity()`.
+    pub fn remove_from_proximity(&mut self, id: BuildId) {
+        // `onProximityRemoved()` calls `powerGraphRemoved()` when powered.
+        if self.building(id).map(|b| b.power.is_some()).unwrap_or(false) {
+            self.power_graph_removed(id);
+        }
+        self.building_mut(id).unwrap().on_proximity_removed();
+        let nearby = self.edge_buildings(id);
+
+        for &other in &nearby {
+            if let Some(o) = self.building_mut(other) {
+                o.proximity.retain(|&p| p != id);
+                o.on_proximity_update();
+            }
+        }
+
+        if let Some(b) = self.building_mut(id) {
+            b.proximity.clear();
+        }
+    }
+
+    /// `BuildingComp.powerGraphRemoved()`.
+    pub fn power_graph_removed(&mut self, id: BuildId) {
+        let involved = {
+            let Some(b) = self.building(id) else {
+                return;
+            };
+            let Some(power) = &b.power else {
+                return;
+            };
+            power.links.clone()
+        };
+        let pos = self.building(id).unwrap().tile_pos();
+
+        self.power_remove(id);
+
+        for link in involved {
+            if let Some(other_id) = self.build_id_pos(link) {
+                if let Some(power) =
+                    self.building_mut(other_id).and_then(|b| b.power.as_mut())
+                {
+                    power.links.retain(|&l| l != pos);
+                }
+            }
+        }
+        if let Some(b) = self.building_mut(id) {
+            if let Some(p) = &mut b.power {
+                p.links.clear();
+            }
+        }
     }
 
     /// `World.conv(float)`: world → tile coordinates.
@@ -218,9 +550,19 @@ impl World {
 
     /// `World.clearBuildings()` (no buildings yet).
     pub fn clear_buildings(&mut self) {
+        let ids: Vec<BuildId> = self.tiles.iter().filter_map(|t| t.build).collect();
+        let mut seen = HashSet::new();
+        for id in ids {
+            if seen.insert(id) {
+                self.remove_building(id);
+            }
+        }
         for tile in self.tiles.iter_mut() {
             tile.build = None;
         }
+        self.buildings.clear();
+        self.free_buildings.clear();
+        self.graphs.clear();
     }
 
     /// `World.resize(int, int)`; only use when loading saves.
@@ -238,9 +580,16 @@ impl World {
 
     /// `World.endMapLoad()`.
     ///
-    /// TODO(building/groups): legacy block removal, building proximity updates
-    /// and `Groups.resize` happen here in Java.
+    /// TODO(groups/legacy): legacy block removal, `Groups.resize` and the
+    /// `WorldLoad*Event`s happen here in Java.
     pub fn end_map_load(&mut self) {
+        let ids: Vec<BuildId> = self.tiles.iter().filter_map(|t| t.build).collect();
+        let mut seen = HashSet::new();
+        for id in ids {
+            if seen.insert(id) {
+                self.update_proximity(id);
+            }
+        }
         self.add_darkness();
         self.generating = false;
     }
@@ -263,21 +612,24 @@ impl World {
 
     // --- mutation ---------------------------------------------------------
 
-    /// Mirrors `Tile.setBlock(Block, Team, int)`.
-    ///
-    /// TODO(building): `preChanged`, `changeBuild`, building team assignment
-    /// and proximity updates.
+    /// Mirrors `Tile.setBlock(Block, Team, int)` (including
+    /// `preChanged`/`changeBuild`/`changed`). The building team-assignment is
+    /// included; `Block.forceTeam` is not ported.
     pub fn set_block(&mut self, x: i32, y: i32, block: Arc<Block>, team: Arc<Team>, rotation: i32) {
         if !self.tiles.in_bounds(x, y) {
             return;
         }
-        // TODO(building): `rotation` is stored on the building.
-        let _ = rotation;
+        let rotation = Mathf::mod_i(rotation, 4);
 
         // Static blocks recache in Java (renderer); headless no-op.
 
         self.tiles.getn_mut(x, y).changing = true;
+
+        self.pre_changed(x, y);
+
         self.tiles.getn_mut(x, y).set_block_arc(block.clone());
+
+        self.change_build(x, y, block.clone(), team, rotation);
 
         if block.is_multiblock() {
             let size = block.size;
@@ -299,7 +651,7 @@ impl World {
                         if pass == 0 {
                             // `other.setBlock(Blocks.air)`
                             let air = self.air.block.clone();
-                            self.set_block(worldx, worldy, air, team.clone(), 0);
+                            self.set_block(worldx, worldy, air, crate::game::team(0).clone(), 0);
                         } else {
                             let build = self.tiles.getn(x, y).build;
                             let other = self.tiles.getn_mut(worldx, worldy);
@@ -311,9 +663,94 @@ impl World {
             }
         }
 
-        self.tiles.getn_mut(x, y).changing = false;
         self.changed(x, y);
+        self.tiles.getn_mut(x, y).changing = false;
         block.block_changed(self.tiles.getn(x, y));
+    }
+
+    /// `Tile.preChanged()` — removes the old building's proximity/power state
+    /// and clears multiblock proxies.
+    fn pre_changed(&mut self, x: i32, y: i32) {
+        let Some(id) = self.tiles.getn(x, y).build else {
+            return;
+        };
+
+        // Only the center building gets `onRemoved`/proximity removal.
+        self.building_mut(id).unwrap().on_removed();
+        self.remove_from_proximity(id);
+
+        let (is_multiblock, size) = {
+            let b = self.building(id).unwrap();
+            (b.block.is_multiblock(), b.block.size)
+        };
+
+        if is_multiblock {
+            let (cx, cy) = {
+                let b = self.building(id).unwrap();
+                (b.tile_x as i32, b.tile_y as i32)
+            };
+            let offset = -(size - 1) / 2;
+            for dx in 0..size {
+                for dy in 0..size {
+                    let ox = cx + dx + offset;
+                    let oy = cy + dy + offset;
+                    if ox == x && oy == y {
+                        continue;
+                    }
+                    if let Some(other) = self.tiles.get_mut(ox, oy) {
+                        // `other.firePreChanged()` and `fireChanged()` are
+                        // event no-ops here.
+                        other.build = None;
+                        other.update_block_reference(self.air.block.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    /// `Tile.changeBuild(Team, Prov, int)`.
+    fn change_build(
+        &mut self,
+        x: i32,
+        y: i32,
+        block: Arc<Block>,
+        team: Arc<Team>,
+        rotation: i32,
+    ) {
+        if let Some(old) = self.tiles.getn(x, y).build {
+            let size = self.building(old).map(|b| b.block.size).unwrap_or(1);
+            self.free_building(old);
+            self.tiles.getn_mut(x, y).build = None;
+
+            // Update edge entities' proximity, since a multiblock was removed.
+            let mut set = HashSet::new();
+            for p in edges(size) {
+                if let Some(other) = self.build(x + p.x, y + p.y) {
+                    set.insert(other.id);
+                }
+            }
+            for other in set {
+                self.update_proximity(other);
+            }
+        }
+
+        if block.has_building() {
+            let id = self.spawn_building(x, y, block, team, rotation);
+            self.tiles.getn_mut(x, y).build = Some(id);
+        }
+    }
+
+    /// Frees a building slot without running proximity/power teardown (already
+    /// done by [`World::pre_changed`]); mirrors the entity part of
+    /// `BuildingComp.remove()`.
+    fn free_building(&mut self, id: BuildId) {
+        if let Some(b) = self.building_mut(id) {
+            crate::entities::comp::Entityc::remove(b);
+        }
+        if (id as usize) < self.buildings.len() {
+            self.buildings[id as usize] = None;
+            self.free_buildings.push(id as usize);
+        }
     }
 
     /// Sets a tile's block to air (`Tile.setAir`).
@@ -345,9 +782,24 @@ impl World {
         }
     }
 
-    /// Number of times tiles changed, used by polling blocks (`tileChanges`).
-    fn changed(&mut self, _x: i32, _y: i32) {
+    /// `Tile.changed()` including the `TileChangeEvent` counter.
+    fn changed(&mut self, x: i32, y: i32) {
         if !self.generating {
+            if let Some(id) = self.tiles.getn(x, y).build {
+                self.update_proximity(id);
+            } else {
+                let mut ids = Vec::new();
+                for p in arc::math::geom::D4 {
+                    if let Some(other) = self.build(x + p.x, y + p.y) {
+                        if !self.tiles.getn(other.tile_x as i32, other.tile_y as i32).changing {
+                            ids.push(other.id);
+                        }
+                    }
+                }
+                for id in ids {
+                    self.building_mut(id).unwrap().on_proximity_update();
+                }
+            }
             self.tile_changes += 1;
         }
     }
@@ -610,6 +1062,7 @@ impl World {
 mod tests {
     use super::*;
     use crate::ctype::{Content, MappableContent};
+    use crate::entities::comp::{Entityc, Healthc};
 
     fn air() -> Arc<Floor> {
         Arc::new(Floor::new("air"))
@@ -799,5 +1252,138 @@ mod tests {
         });
         assert_eq!(w.width(), 3);
         assert_eq!(w.floor(0, 0).name(), "stone");
+    }
+
+    fn build_world() -> World {
+        use crate::content::items::Items;
+        use crate::content::liquids::Liquids;
+        use crate::content::status_effects::StatusEffects;
+        use crate::ctype::ContentLoader;
+
+        let mut loader = ContentLoader::new();
+        let items = Items::load(&mut loader);
+        let status = StatusEffects::load(&mut loader);
+        let liquids = Liquids::load(&mut loader, &status);
+
+        let mut w = world(8, 8);
+        w.set_catalogs(
+            Arc::new(vec![items.copper.clone(), items.lead.clone()]),
+            Arc::new(vec![liquids.water.clone()]),
+        );
+        w
+    }
+
+    fn updatable(name: &str) -> Arc<Block> {
+        let mut b = Block::new(name);
+        b.update = true;
+        b.has_items = true;
+        b.item_capacity = 5;
+        b.init_block();
+        Arc::new(b)
+    }
+
+    #[test]
+    fn placement_creates_building() {
+        let mut w = build_world();
+        let team = crate::game::team(2).clone();
+        w.set_block(3, 4, updatable("machine"), team.clone(), 3);
+
+        let id = w.build_id(3, 4).unwrap();
+        let b = w.building(id).unwrap();
+        assert_eq!(b.block.name, "machine");
+        assert_eq!(b.team.team.id, 2);
+        assert_eq!(b.rotation, 3);
+        assert_eq!(b.health.health, 40.0);
+        assert_eq!(b.health.max_health, 40.0);
+        assert!(b.items.is_some());
+        assert_eq!(b.tile_x, 3);
+        assert_eq!(b.tile_y, 4);
+        assert!(b.is_added());
+        assert!(b.enabled);
+
+        assert!(w.is_center(3, 4));
+        assert_eq!(w.center_tile(3, 4), (3, 4));
+        assert_eq!(w.tile_team(3, 4).id, 2);
+        assert_eq!(w.build(3, 4).unwrap().id, id);
+        assert_eq!(w.build_pos(Point2::pack(3, 4)).unwrap().id, id);
+        assert_eq!(w.build_world(24.0, 32.0), Some(id));
+        assert_eq!(w.each_building().count(), 1);
+    }
+
+    #[test]
+    fn multiblock_proxies_share_building() {
+        let mut w = build_world();
+        let team = crate::game::team(2).clone();
+        let mut big = Block::new("big");
+        big.size = 3;
+        big.update = true;
+        big.init_block();
+        w.set_block(4, 4, Arc::new(big), team, 0);
+
+        let id = w.build_id(4, 4).unwrap();
+        for x in 3..=5 {
+            for y in 3..=5 {
+                assert_eq!(w.build_id(x, y), Some(id));
+            }
+        }
+        // Only the center tile reports itself as center.
+        assert!(w.is_center(4, 4));
+        assert!(!w.is_center(3, 3));
+        assert_eq!(w.center_tile(3, 3), (4, 4));
+        assert_eq!(w.each_building().count(), 1);
+    }
+
+    #[test]
+    fn proximity_tracks_adjacent_same_team_buildings() {
+        let mut w = build_world();
+        let team = crate::game::team(2).clone();
+        w.set_block(1, 1, updatable("a"), team.clone(), 0);
+        w.set_block(2, 1, updatable("b"), team.clone(), 0);
+        w.set_block(4, 4, updatable("c"), crate::game::team(3).clone(), 0);
+
+        let a = w.build_id(1, 1).unwrap();
+        let b = w.build_id(2, 1).unwrap();
+        let c = w.build_id(4, 4).unwrap();
+
+        assert_eq!(w.building(a).unwrap().proximity, vec![b]);
+        assert_eq!(w.building(b).unwrap().proximity, vec![a]);
+        // Different team: never in proximity.
+        assert!(w.building(c).unwrap().proximity.is_empty());
+
+        // Replacing `b` with air removes it from `a`'s proximity.
+        w.set_block(2, 1, w.air().block.clone(), team, 0);
+        assert!(w.building(b).is_none());
+        assert!(w.building(a).unwrap().proximity.is_empty());
+        assert_eq!(w.tile(2, 1).unwrap().build, None);
+    }
+
+    #[test]
+    fn destroying_a_building_clears_the_tile() {
+        let mut w = build_world();
+        let team = crate::game::team(2).clone();
+        w.set_block(1, 1, updatable("machine"), team, 0);
+        let id = w.build_id(1, 1).unwrap();
+
+        w.building_mut(id).unwrap().damage(100.0);
+        assert!(w.building(id).unwrap().dead);
+
+        w.destroy_building(id);
+        assert!(w.building(id).is_none());
+        assert!(w.tile(1, 1).unwrap().block().is_air());
+        assert_eq!(w.build_id(1, 1), None);
+    }
+
+    #[test]
+    fn solid_includes_building_check_solid() {
+        let mut w = build_world();
+        let team = crate::game::team(2).clone();
+        w.set_block(1, 1, updatable("machine"), team, 0);
+        // Base `checkSolid()` is false, so the building is not solid.
+        assert!(!w.solid(1, 1));
+
+        let mut wall = Block::new("wall");
+        wall.solid = true;
+        w.set_block(2, 2, Arc::new(wall), crate::game::team(2).clone(), 0);
+        assert!(w.solid(2, 2));
     }
 }

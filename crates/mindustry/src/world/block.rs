@@ -1,8 +1,9 @@
 //! Mirrors `mindustry.world.Block` — **partial**.
 //!
 //! Only the data that the ported simulation needs is present. Drawing (regions,
-//! icons, bars), UI/editor config, power/liquid/item networks, `Building`
-//! entities and serialization are TODO.
+//! icons, bars), UI/editor config, item/liquid consumer filtering and
+//! serialization are TODO. Power consumer data and the fields used by
+//! [`Building`](super::Building) are present.
 //!
 //! Subclasses ported so far: [`Floor`].
 
@@ -15,6 +16,7 @@ use crate::entities::effect::Effect;
 use crate::entities::BulletType;
 use crate::graphics::CacheLayer;
 use crate::r#type::{Category, ItemStack, Liquid, StatusEffect};
+use crate::world::consumers::ConsumePower;
 use crate::VARS_TILESIZE;
 use std::sync::Arc;
 
@@ -95,6 +97,22 @@ pub struct Block {
     pub has_liquids: bool,
     /// If true, buildings have a `PowerModule`.
     pub has_power: bool,
+    /// Whether this block consumes power (`Block.consumesPower`, default true).
+    pub consumes_power: bool,
+    /// Whether this block produces power (`Block.outputsPower`).
+    pub outputs_power: bool,
+    /// Whether this block can conduct power without being a consumer/producer.
+    pub conductive_power: bool,
+    /// Whether this block blocks power connections (`Block.insulated`).
+    pub insulated: bool,
+    /// Whether this block has any (ported) consumers (`Block.hasConsumers`).
+    pub has_consumers: bool,
+    /// The power consumer, if any (`Block.consPower`).
+    pub cons_power: Option<ConsumePower>,
+    /// Whether this block updates even when disabled (`Block.noUpdateDisabled`).
+    pub no_update_disabled: bool,
+    /// Power produced per tick at full efficiency (`PowerGenerator.powerProduction`).
+    pub power_production: f32,
     /// Maximum items this block can carry (usually per item type).
     pub item_capacity: i32,
     /// Maximum total liquids when `has_liquids`.
@@ -172,6 +190,14 @@ impl Block {
             has_items: false,
             has_liquids: false,
             has_power: false,
+            consumes_power: true,
+            outputs_power: false,
+            conductive_power: false,
+            insulated: false,
+            has_consumers: false,
+            cons_power: None,
+            no_update_disabled: false,
+            power_production: 0.0,
             item_capacity: 10,
             liquid_capacity: -1.0,
             outputs_liquid: false,
@@ -272,6 +298,21 @@ impl Block {
     /// Whether this block can be placed on `floor` (simplified: no team/world).
     pub fn can_place_on(&self, floor_is_liquid: bool) -> bool {
         self.placeable_on && (!floor_is_liquid || self.placeable_liquid)
+    }
+
+    /// Mirrors `Block.consumePower(float)`: installs a power consumer and marks
+    /// the block as powered.
+    pub fn consume_power(&mut self, power_per_tick: f32) {
+        self.cons_power = Some(ConsumePower::new(power_per_tick, 0.0, false));
+        self.has_power = true;
+        self.has_consumers = true;
+    }
+
+    /// Mirrors `Block.consumePowerBuffered(float)`.
+    pub fn consume_power_buffered(&mut self, capacity: f32) {
+        self.cons_power = Some(ConsumePower::new(0.0, capacity, true));
+        self.has_power = true;
+        self.has_consumers = true;
     }
 
     /// `Block.outputsItems()` — true if this block outputs items.

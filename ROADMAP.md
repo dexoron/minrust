@@ -34,10 +34,16 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 2 — World
 - [x] `world::Tile`, `world::Tiles`, `world::World` (tiles, floor/overlay data,
-      block placement incl. multiblock proxies, `Edges`-independent queries,
-      darkness, raycasts, map load/resize, `Blocks.air`) — building creation,
-      proximity and `changeBuild` are TODO until `Building` lands
+      block placement incl. multiblock proxies, `preChanged`/`changeBuild`,
+      building arena, proximity, darkness, raycasts, map load/resize,
+      `Blocks.air`) — rendering/indexer/events are TODO
 - [x] `world::Block` + `world::Floor` (data + `init_block` defaults)
+- [~] `world::Building` (create/remove, health/team/rotation, modules,
+      proximity, base handlers; sleeping/UI/payloads/logic pending)
+- [~] `world::Edges` (edges + inside edges + facing edge; pixel polygons for
+      the renderer pending)
+- [~] `world::blocks::power::PowerGraph` (producers/consumers/batteries,
+      distribution, merging/reflow; updater entity pending)
 - [ ] Blocks: distribution, production, power, defense, storage, logic, ...
 - [~] `world.modules`: `BlockModule`, `ItemModule` (counts, stack helpers,
       flow statistics) done; `LiquidModule`/`PowerModule`/... pending

@@ -34,7 +34,7 @@ impl<F: Fn(i32, i32) -> bool> SolidPred for F {
 
 /// `EntityCollisions.solid(int, int)`: out-of-bounds counts as solid.
 pub fn solid(world: &World, x: i32, y: i32) -> bool {
-    world.tile(x, y).map(|t| t.solid()).unwrap_or(true)
+    world.solid(x, y)
 }
 
 /// `EntityCollisions.legsSolid(int, int)`.
@@ -46,7 +46,7 @@ pub fn legs_solid(world: &World, x: i32, y: i32) -> bool {
 pub fn water_solid(world: &World, x: i32, y: i32) -> bool {
     world
         .tile(x, y)
-        .map(|t| t.solid() || !t.floor().is_liquid)
+        .map(|t| world.solid(x, y) || !t.floor().is_liquid)
         .unwrap_or(true)
 }
 

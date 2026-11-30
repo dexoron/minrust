@@ -58,7 +58,7 @@ Rust has no overloading: split Java overloads into distinct names, e.g.
 - When a dependency isn't ported yet, add a documented `TODO`/stub rather than
   silently changing behavior (existing stubs: `net.client()` treated as false,
   collision solidity, `Effect`/`Fx`, `CellLiquid.update`, `Statusc::status_floor`
-  (no world yet), `Building`/`Tile.build` (see World / tiles)).
+  (no world yet), building sleeping/rendering/AI (see World / tiles)).
 
 ## ECS pattern (critical)
 
@@ -141,10 +141,20 @@ is named `hit_impulse` to avoid clashing with `Physicsc::impulse`.
 - `Block::init_block(&mut self)` mirrors the size-dependent part of Java
   `init()`/`afterPatch()` (`offset`, `sizeOffset`, default `health`); call it
   after configuring a block, before sharing it.
-- Building support is a documented TODO: `Tile.build` is `Option<i32>` and
-  always `None`; placement assigns block references (incl. multiblock proxies)
-  but skips `changeBuild`/proximity, `Tile::solid()` ignores
-  `build.checkSolid()`, and `Tile::team()` returns `Team.derelict`.
+- Buildings live in a world-owned arena and `Tile.build` is an
+  `Option<BuildId>` (`u32` index), not a reference. `World::building`/`build`
+  resolve it; never index the arena directly. Placement mirrors
+  `Tile.setBlock`/`preChanged`/`changeBuild`/`changed`, including multiblock
+  proxies and proximity. `Building` implements the component traits
+  (`Posc`/`Teamc`/`Healthc`/`Timerc`) and keeps `BuildingComp` logic as inherent
+  methods; world-touching operations (`update_proximity`, `destroy_building`,
+  `power_*`) are `impl World` in the same crate. `Tile::solid/team/is_center`
+  cannot resolve a building without the arena, so use `World::solid`,
+  `World::tile_team`, `World::is_center`.
+- `PowerGraph`s also live in a world arena (`World::graphs`) and reference
+  buildings by `BuildId`; `PowerModule.graph` is an `Option<u32>` graph index.
+  The graph algorithms are `impl World` methods in `world::blocks::power::graph`.
+  The `PowerGraphUpdater` entity is replaced by `World::update_power_graphs`.
 - `Tile`/`Tiles`/`World` use `isize`-free `i16` tile coords, Java `Math.round`
   for `toTile`, and `Point2::pack` for packed positions.
 
