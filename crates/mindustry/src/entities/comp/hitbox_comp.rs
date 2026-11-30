@@ -19,6 +19,16 @@ pub trait Hitboxc: Posc {
         self.hitbox_comp().hit_size
     }
 
+    /// `lastX` (Java field).
+    fn last_x(&self) -> f32 {
+        self.hitbox_comp().last_x
+    }
+
+    /// `lastY` (Java field).
+    fn last_y(&self) -> f32 {
+        self.hitbox_comp().last_y
+    }
+
     /// `add()`/`afterRead()` hook: resets the last known position.
     fn hitbox_added(&mut self) {
         self.update_last_position();
@@ -35,7 +45,10 @@ pub trait Hitboxc: Posc {
 
     /// Fills `out` with collision candidates whose hitboxes intersect `query`
     /// (Java `getCollisions(tree -> tree.intersect(...))`).
-    fn get_collisions(&self, _query: &Rect, _out: &mut Vec<usize>) {}
+    ///
+    /// The default is empty, like `HitboxComp`; [`EntityGroup`] collision uses
+    /// the group's own tree, and bullets will override this to query team trees.
+    fn get_collisions(&self, _query: &Rect, _out: &mut Vec<i32>) {}
 
     /// Called when this hitbox collides with `other`; the impact point is in `x`/`y`.
     fn collision(&mut self, _other_id: i32, _x: f32, _y: f32) {}

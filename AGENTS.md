@@ -98,6 +98,12 @@ out for duplicate method names across supertraits (`Healthc::damage` vs
 struct. `EntityGroup::remove_by_id` does not clear the entity's `added` flag
 (Java behaves the same); call `Entityc::remove` for that.
 
+`EntityGroup` can be spatial (`EntityGroup::new_spatial(bounds)`). Java's tree
+stores live `Hitboxc` references; this port stores `RectObject { rect, id }`
+proxies because the group owns its entities, so resolve candidates with
+`get_by_id` / `query_tree` + `index_of_id`. Use `pair_mut(a, b)` when both sides
+of a collision need `&mut`.
+
 ## Content system
 
 - Registration is **explicit**: `ContentLoader::handle_content(arc.clone())`; there

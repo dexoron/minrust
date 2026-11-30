@@ -6,8 +6,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 0 — Foundation (`arc` crate)
 - [x] `arc.math`: `Mathf`, `Angles`, `Rand`, `Interp`, `Scaled`, `WindowedMean`
-- [x] `arc.math.geom`: `Vec2`, `Rect`, `Geometry.overlap` (more: `Vec3`, `Mat`,
-      shapes, `QuadTree`)
+- [x] `arc.math.geom`: `Vec2`, `Rect`, `Geometry.overlap`, `QuadTree`
+      (more: `Vec3`, `Mat`, shapes)
 - [x] `arc.struct`: `Seq`, `ObjectMap`, `ObjectSet`, `IntMap`, `IntSet`, `Bits`
       (more: `GridBits`, primitive arrays `IntSeq`/`FloatSeq`/...)
 - [x] `arc.util`: `Time`, `Interval`, `ArcRuntimeException`
@@ -41,9 +41,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       `PhysicsComp`/`Physicsc`
 - [x] `entities::EntityCollisions`: tile sweep (`move`/`moveDelta`/`overlapsTile`)
       and swept-AABB `collide`; `Velc::move` consults `solidity()`
-- [x] `arc.math.geom`: `Rect`, `Geometry.overlap`
+- [x] `arc.math.geom`: `Rect`, `Geometry.overlap`, `QuadTree`
+- [x] `EntityGroup`: spatial quad tree (`new_spatial`/`add_spatial`/
+      `update_physics`/`query_tree`) + `EntityCollisions::collide_group`
 - [x] First real entity: `entities::Unit` (type defaults, update order, all
-      ported components wired) + `entities::Groups` (`unit`, `all`)
+      ported components wired) + `entities::Groups` (`unit` spatial, `all`)
 - [x] `game::Team` + `TeamRegistry` (256 teams, deterministic placeholders,
       palettes) and global `teams()`/`team(id)` accessors
 - [ ] Remaining components (`entities::comp`, 49 total): `Unitc`,

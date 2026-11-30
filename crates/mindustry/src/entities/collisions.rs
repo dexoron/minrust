@@ -10,10 +10,10 @@
 
 use arc::math::Mathf;
 use arc::math::geom::{overlap, Rect, Vec2};
-
 use crate::VARS_TILESIZE;
 
-use super::comp::Hitboxc;
+use super::comp::{Entityc, Hitboxc};
+use super::entity_group::EntityGroup;
 
 /// Moves in 1-unit chunks.
 const SEG: f32 = 1.0;
@@ -252,11 +252,160 @@ impl EntityCollisions {
         }
     }
 
-    /// TODO: needs `QuadTree` (fills the tree and refreshes last positions).
-    pub fn update_physics<T>(&mut self, _group: &mut T) {}
+    /// Refreshes collision state for a spatial group: rebuild the tree, then
+    /// remember each entity's position (Java `updatePhysics`).
+    pub fn update_physics<T: Entityc + Hitboxc>(&mut self, group: &mut EntityGroup<T>) {
+        group.update_physics();
+    }
 
-    /// TODO: needs `QuadTree` + a `Hitboxc`-aware group.
-    pub fn collide_group<T>(&mut self, _group: &mut T) {}
+    /// Runs narrow-phase collision for every entity in the group (Java
+    /// `collide(EntityGroup)`).
+    pub fn collide_group<T: Entityc + Hitboxc>(&mut self, group: &mut EntityGroup<T>) {
+        for i in 0..group.size() {
+            self.update_collision(group, i);
+        }
+    }
+
+    fn update_collision<T: Entityc + Hitboxc>(&mut self, group: &mut EntityGroup<T>, index: usize) {
+        let solid_id = group.index(index).id();
+
+        // r2 = current hitbox merged with the last-position hitbox.
+        {
+            let solid = group.index(index);
+            solid.hitbox(&mut self.r1);
+            self.r1.x += solid.last_x() - solid.get_x();
+            self.r1.y += solid.last_y() - solid.get_y();
+
+            solid.hitbox(&mut self.r2);
+            self.r2.merge(&self.r1);
+        }
+
+        let mut candidates = Vec::new();
+        // Java asks the entity for candidates (`getCollisions`); the default
+        // (non-bullet) implementation is the group's own tree.
+        group.index(index).get_collisions(&self.r2, &mut candidates);
+        if candidates.is_empty() {
+            group.query_tree(&self.r2, &mut candidates);
+        }
+
+        // Narrow phase: skip self, and re-check every candidate's live hitbox.
+        for candidate_id in candidates {
+            if candidate_id == solid_id {
+                continue;
+            }
+            let Some(candidate_index) = group.index_of_id(candidate_id) else {
+                continue;
+            };
+
+            let overlaps = {
+                let other = group.index(candidate_index);
+                other.hitbox(&mut self.r1);
+                self.r2.overlaps(&self.r1)
+            };
+            if !overlaps {
+                continue;
+            }
+
+            if !self.check_collide(group, index, candidate_index) {
+                continue;
+            }
+
+            // Break out when this object was removed by the collision.
+            if !group.index(index).is_added() {
+                return;
+            }
+        }
+    }
+
+    /// Returns whether the entities actually collided (Java `checkCollide`).
+    fn check_collide<T: Entityc + Hitboxc>(
+        &mut self,
+        group: &mut EntityGroup<T>,
+        a_index: usize,
+        b_index: usize,
+    ) -> bool {
+        let (a_id, b_id, a_hit, b_hit, a_last, b_last) = {
+            let a = group.index(a_index);
+            let b = group.index(b_index);
+            let mut ah = Rect::default();
+            let mut bh = Rect::default();
+            a.hitbox(&mut ah);
+            b.hitbox(&mut bh);
+            (
+                a.id(),
+                b.id(),
+                ah,
+                bh,
+                (a.last_x(), a.last_y()),
+                (b.last_x(), b.last_y()),
+            )
+        };
+
+        if a_id == b_id {
+            return false;
+        }
+
+        let a_pos = {
+            let a = group.index(a_index);
+            (a.get_x(), a.get_y())
+        };
+        let b_pos = {
+            let b = group.index(b_index);
+            (b.get_x(), b.get_y())
+        };
+
+        self.r1 = a_hit;
+        self.r1.x += a_last.0 - a_pos.0;
+        self.r1.y += a_last.1 - a_pos.1;
+
+        self.r2 = b_hit;
+        self.r2.x += b_last.0 - b_pos.0;
+        self.r2.y += b_last.1 - b_pos.1;
+
+        let vax = a_pos.0 - a_last.0;
+        let vay = a_pos.1 - a_last.1;
+        let vbx = b_pos.0 - b_last.0;
+        let vby = b_pos.1 - b_last.1;
+
+        let collides = {
+            let a = group.index(a_index);
+            let b = group.index(b_index);
+            a.collides(b_id) && b.collides(a_id)
+        };
+        if !collides {
+            return false;
+        }
+
+        let mut point = Vec2::new(a_pos.0, a_pos.1);
+        let did_collide = self.r1.overlaps(&self.r2)
+            || Self::collide_rect(
+                self.r1.x,
+                self.r1.y,
+                self.r1.width,
+                self.r1.height,
+                vax,
+                vay,
+                self.r2.x,
+                self.r2.y,
+                self.r2.width,
+                self.r2.height,
+                vbx,
+                vby,
+                &mut point,
+            );
+
+        if !did_collide {
+            return false;
+        }
+
+        // `collision` may mutate either entity, so borrow them as a pair.
+        let Some((a, b)) = group.pair_mut(a_index, b_index) else {
+            return false;
+        };
+        a.collision(b_id, point.x, point.y);
+        b.collision(a_id, point.x, point.y);
+        true
+    }
 }
 
 #[cfg(test)]

@@ -1,13 +1,17 @@
 //! Mirrors `mindustry.entities.EntityGroup` (simplified).
 //!
-//! Spatial indexing (`QuadTree`), `intersect`, `fixedUpdate` and the time-runs
-//! machinery are omitted until the physics/collision layers are ported.
+//! `fixedUpdate`, the time-run machinery, id-collision checking and the
+//! indexer are omitted. The spatial tree stores [`RectObject`] proxies (rect +
+//! entity id) because the Rust group owns its entities; candidates are resolved
+//! back to entities by id, and narrow-phase hitboxes are recomputed live as in
+//! Java.
 
 use std::sync::atomic::{AtomicI32, Ordering};
 
+use arc::math::geom::{QuadTree, Rect, RectObject};
 use arc::structs::IntMap;
 
-use super::comp::Entityc;
+use super::comp::{Entityc, Hitboxc};
 
 static NEXT_ID: AtomicI32 = AtomicI32::new(0);
 
@@ -29,6 +33,7 @@ pub fn check_next_id(id: i32) {
 pub struct EntityGroup<T: Entityc> {
     array: Vec<T>,
     map: IntMap<usize>,
+    tree: Option<QuadTree<RectObject>>,
     index: usize,
     clearing: bool,
 }
@@ -40,8 +45,42 @@ impl<T: Entityc> Default for EntityGroup<T> {
 }
 
 impl<T: Entityc> EntityGroup<T> {
+    /// Creates a group without spatial indexing.
     pub fn new() -> Self {
-        EntityGroup { array: Vec::new(), map: IntMap::new(), index: 0, clearing: false }
+        EntityGroup { array: Vec::new(), map: IntMap::new(), tree: None, index: 0, clearing: false }
+    }
+
+    /// Creates a group with a quad tree bounded by `bounds` (Java
+    /// `new EntityGroup(type, spatial=true, mapping)`).
+    pub fn new_spatial(bounds: Rect) -> Self {
+        EntityGroup {
+            array: Vec::new(),
+            map: IntMap::new(),
+            tree: Some(QuadTree::new(bounds)),
+            index: 0,
+            clearing: false,
+        }
+    }
+
+    /// Whether this group has spatial indexing enabled.
+    pub fn has_tree(&self) -> bool {
+        self.tree.is_some()
+    }
+
+    /// Java `tree()`; panics when the group was created without spatial support.
+    pub fn tree(&self) -> &QuadTree<RectObject> {
+        self.tree.as_ref().expect("This group does not support quadtrees!")
+    }
+
+    pub fn tree_mut(&mut self) -> &mut QuadTree<RectObject> {
+        self.tree.as_mut().expect("This group does not support quadtrees!")
+    }
+
+    /// Resizes the internal quad tree, if enabled.
+    pub fn resize(&mut self, x: f32, y: f32, w: f32, h: f32) {
+        if let Some(tree) = &mut self.tree {
+            tree.resize(x, y, w, h);
+        }
     }
 
     /// Mirrors the static `EntityGroup.nextId()`.
@@ -72,8 +111,30 @@ impl<T: Entityc> EntityGroup<T> {
         self.map.put(id, idx);
     }
 
+    /// Adds an entity and inserts its current hitbox into the tree
+    /// (Java `addIndex` + team tree insertion).
+    pub fn add_spatial(&mut self, mut entity: T)
+    where
+        T: Hitboxc,
+    {
+        entity.add();
+        let id = entity.id();
+        let idx = self.array.len();
+        if let Some(tree) = &mut self.tree {
+            let mut rect = Rect::default();
+            entity.hitbox(&mut rect);
+            tree.insert(RectObject { rect, id });
+        }
+        self.array.push(entity);
+        self.map.put(id, idx);
+    }
+
     pub fn index(&self, i: usize) -> &T {
         &self.array[i]
+    }
+
+    pub fn index_mut(&mut self, i: usize) -> &mut T {
+        &mut self.array[i]
     }
 
     pub fn raw_seq(&self) -> &[T] {
@@ -91,6 +152,28 @@ impl<T: Entityc> EntityGroup<T> {
         }
     }
 
+    /// Index of an entity id in the backing array.
+    pub fn index_of_id(&self, id: i32) -> Option<usize> {
+        self.map.get(id).copied()
+    }
+
+    /// Mutable access to two distinct entities at once.
+    ///
+    /// Collision resolution needs both sides at the same time; this mirrors
+    /// Java handing out two references without any borrow rules.
+    pub fn pair_mut(&mut self, i: usize, j: usize) -> Option<(&mut T, &mut T)> {
+        if i == j || i >= self.array.len() || j >= self.array.len() {
+            return None;
+        }
+        if i < j {
+            let (left, right) = self.array.split_at_mut(j);
+            Some((&mut left[i], &mut right[0]))
+        } else {
+            let (left, right) = self.array.split_at_mut(i);
+            Some((&mut right[0], &mut left[j]))
+        }
+    }
+
     /// Removes an entity by id (swap-removal, like the unordered `Seq` backing array).
     pub fn remove_by_id(&mut self, id: i32) -> Option<T> {
         let idx = self.map.get(id).copied()?;
@@ -103,6 +186,7 @@ impl<T: Entityc> EntityGroup<T> {
         }
         let removed = self.array.swap_remove(idx);
         self.map.remove(removed.id());
+        self.remove_from_tree(removed.id());
         if idx < self.array.len() {
             let swapped_id = self.array[idx].id();
             self.map.put(swapped_id, idx);
@@ -118,6 +202,64 @@ impl<T: Entityc> EntityGroup<T> {
         for i in 0..self.array.len() {
             self.index = i;
             self.array[i].update();
+        }
+    }
+
+    /// Mirrors `updatePhysics()` / `collide()` prerequisites: rebuild the tree
+    /// from the current entity positions, then refresh last positions.
+    pub fn update_physics(&mut self)
+    where
+        T: Hitboxc,
+    {
+        if self.tree.is_some() {
+            let mut entries = Vec::with_capacity(self.array.len());
+            for e in &self.array {
+                let mut rect = Rect::default();
+                e.hitbox(&mut rect);
+                entries.push(RectObject { rect, id: e.id() });
+            }
+            let tree = self.tree.as_mut().unwrap();
+            tree.fill(&entries);
+        }
+
+        for e in &mut self.array {
+            e.update_last_position();
+        }
+    }
+
+    /// Refills the tree without touching last positions (Java
+    /// `EntityCollisions.updatePhysics` does both; see [`Self::update_physics`]).
+    pub fn fill_tree(&mut self)
+    where
+        T: Hitboxc,
+    {
+        if let Some(tree) = &mut self.tree {
+            let mut entries = Vec::with_capacity(self.array.len());
+            for e in &self.array {
+                let mut rect = Rect::default();
+                e.hitbox(&mut rect);
+                entries.push(RectObject { rect, id: e.id() });
+            }
+            tree.fill(&entries);
+        }
+    }
+
+    /// Collects ids of entities whose cached hitbox may intersect `rect`.
+    ///
+    /// Java `tree().intersect(rect, arrOut)` stores live references; here the
+    /// ids are resolved with [`Self::get_by_id`].
+    pub fn query_tree(&self, rect: &Rect, out: &mut Vec<i32>) {
+        if let Some(tree) = &self.tree {
+            let mut found = Vec::new();
+            tree.intersect(rect, &mut found);
+            out.extend(found.into_iter().map(|o| o.id));
+        }
+    }
+
+    /// Removes an entity, and its entry from the tree when spatial.
+    fn remove_from_tree(&mut self, id: i32) {
+        if let Some(tree) = &mut self.tree {
+            tree.remove_where(&mut |o| o.id == id);
         }
     }
 

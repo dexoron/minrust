@@ -1,10 +1,12 @@
 //! Mirrors `arc.math.geom`.
 
 mod geometry;
+mod quad_tree;
 mod rect;
 mod vec2;
 
 pub use geometry::overlap;
+pub use quad_tree::{QuadTree, QuadTreeObject, RectObject};
 pub use rect::Rect;
 pub use vec2::Vec2;
 
