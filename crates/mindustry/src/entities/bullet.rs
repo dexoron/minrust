@@ -229,13 +229,19 @@ impl Entityc for Bullet {
     }
     /// Java `BulletComp.add()`: `type.init(self)`.
     fn add(&mut self) {
+        if self.is_added() {
+            return;
+        }
         self.set_added(true);
         self.update_last_position();
         let t = self.bullet_type.clone();
         t.init(self);
     }
-    /// Java `BulletComp.remove()`.
+    /// Java `BulletComp.remove()`; the generated guard runs first.
     fn remove(&mut self) {
+        if !self.is_added() {
+            return;
+        }
         if !self.hit {
             let t = self.bullet_type.clone();
             t.despawned(self);

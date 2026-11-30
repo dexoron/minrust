@@ -58,7 +58,7 @@ Rust has no overloading: split Java overloads into distinct names, e.g.
 - When a dependency isn't ported yet, add a documented `TODO`/stub rather than
   silently changing behavior (existing stubs: `net.client()` treated as false,
   collision solidity, `Effect`/`Fx`, `CellLiquid.update`, `Statusc::status_floor`
-  (no world yet), `BlockModule` IO).
+  (no world yet)).
 
 ## ECS pattern (critical)
 

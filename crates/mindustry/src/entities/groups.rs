@@ -69,6 +69,26 @@ impl Groups {
     pub fn update_unit_physics(&mut self) {
         self.unit.update_physics();
     }
+
+    /// Mirrors the generated `Groups.update()`: physics for spatial groups,
+    /// then `update()` for groups flagged `update = true` (only `all` here).
+    pub fn update_all(&mut self) {
+        self.bullet.update_physics();
+        self.unit.update_physics();
+        self.all.update();
+    }
+
+    /// Mirrors the generated `Groups.updatePooling()`.
+    ///
+    /// Java frees everything queued by generated `remove()` implementations at
+    /// the start of each update. Entity structs here are owned by their groups,
+    /// so nothing is queued yet; the hook exists so the lifecycle matches.
+    pub fn update_pooling(&mut self) {}
+
+    /// Mirrors the generated `Groups.queueFree(obj)`.
+    pub fn queue_free<T: arc::util::pooling::Poolable + Send + 'static>(object: T) {
+        arc::util::pooling::Pools::free(object);
+    }
 }
 
 #[cfg(test)]

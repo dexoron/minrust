@@ -105,11 +105,13 @@ impl Entityc for Unit {
         self.update_hit_time();
     }
 
+    /// Generated `add()`: guard, group registration (done by `EntityGroup`),
+    /// then the `HitboxComp.add()` override.
     fn add(&mut self) {
-        // `EntityComp` has no inherent `add`; set the flag directly (the base
-        // `Entityc::add` implementation) instead of recursing.
+        if self.is_added() {
+            return;
+        }
         self.set_added(true);
-        // `HitboxComp.add()` override.
         self.update_last_position();
     }
 }

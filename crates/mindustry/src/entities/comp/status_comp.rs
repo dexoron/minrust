@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use arc::graphics::Color;
 use arc::structs::{Bits, Seq};
+use arc::util::pooling::Pools;
 use arc::util::Time;
 
 use crate::ctype::Content;
@@ -144,7 +145,7 @@ pub trait Statusc: Posc + Healthc + StatusUnit {
 
         if !effect.reactive {
             // No opposites found; add the effect directly.
-            let mut entry = StatusEntry::default();
+            let mut entry = Pools::obtain(StatusEntry::default);
             entry.damage_time = 0.0;
             entry.set(effect, duration);
             self.status_comp_mut().applied.set(effect.id() as usize);
@@ -181,6 +182,7 @@ pub trait Statusc: Posc + Healthc + StatusUnit {
             if let Some(effect) = &entry.effect {
                 effect.on_removed(self);
             }
+            Pools::free(entry);
         }
     }
 
@@ -236,7 +238,7 @@ pub trait Statusc: Posc + Healthc + StatusUnit {
             }
         }
 
-        let mut entry = StatusEntry::default();
+        let mut entry = Pools::obtain(StatusEntry::default);
         entry.set(&dynamic, f32::INFINITY);
         self.status_comp_mut().applied.set(dynamic.id() as usize);
         self.status_comp_mut().statuses.add(entry);
@@ -353,7 +355,7 @@ pub trait Statusc: Posc + Healthc + StatusUnit {
                 if let Some(effect) = &entry.effect {
                     effect.on_removed(self);
                 }
-                // Java `Pools.free(entry)`; the entry is simply dropped here.
+                Pools::free(entry);
                 // `index` is not advanced: the next entry shifted into place.
                 continue;
             }

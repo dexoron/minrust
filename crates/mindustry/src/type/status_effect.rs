@@ -73,6 +73,14 @@ impl Default for StatusEntry {
     }
 }
 
+impl arc::util::pooling::Poolable for StatusEntry {
+    /// Mirrors the generated `Poolable.reset()` semantics used when an entry is
+    /// freed back into the `Pools` registry (all fields to their defaults).
+    fn reset(&mut self) {
+        *self = StatusEntry::default();
+    }
+}
+
 impl StatusEntry {
     pub fn set(&mut self, effect: &Arc<StatusEffect>, time: f32) -> &mut Self {
         self.effect = Some(effect.clone());

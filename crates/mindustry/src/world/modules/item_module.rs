@@ -12,6 +12,7 @@
 use std::sync::Arc;
 
 use arc::math::WindowedMean;
+use arc::util::io::{Reads, Writes};
 use arc::structs::Bits;
 use arc::util::Interval;
 
@@ -309,7 +310,41 @@ impl ItemModule {
     }
 }
 
-impl BlockModule for ItemModule {}
+impl BlockModule for ItemModule {
+    /// Mirrors `ItemModule.write`: only non-zero items, as `(short id, int amount)`.
+    fn write(&self, write: &mut Writes) {
+        let amount = self.items.iter().filter(|&&n| n > 0).count();
+        write.s(amount as i32);
+
+        for (i, &count) in self.items.iter().enumerate() {
+            if count > 0 {
+                write.s(i as i32);
+                write.i(count);
+            }
+        }
+    }
+
+    /// Mirrors `ItemModule.read(read, legacy)`: legacy uses unsigned-byte counts
+    /// and item ids, current format uses shorts.
+    fn read(&mut self, read: &mut Reads<'_>, legacy: bool) {
+        self.items.fill(0);
+        let count = if legacy { read.ub() } else { read.s() as i32 };
+        self.total = 0;
+
+        for _ in 0..count {
+            let item_id = if legacy { read.ub() } else { read.s() as i32 };
+            let item_amount = read.i();
+            if item_id >= 0 && (item_id as usize) < self.items.len() {
+                self.items[item_id as usize] = item_amount;
+                self.total += item_amount;
+            }
+        }
+    }
+
+    fn read_current(&mut self, read: &mut Reads<'_>) {
+        self.read(read, false);
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -382,6 +417,45 @@ mod tests {
         copy.clear();
         assert_eq!(copy.total(), 0);
         assert_eq!(m.total(), 7);
+    }
+
+    #[test]
+    fn write_and_read_roundtrip() {
+        let cat = catalog();
+        let mut m = ItemModule::new(cat.clone());
+        m.add(&cat[0], 5);
+        m.add(&cat[2], 9);
+
+        let mut w = Writes::new();
+        BlockModule::write(&m, &mut w);
+        let bytes = w.into_bytes();
+
+        // 2 entries -> count short (2), then (id, amount) pairs.
+        assert_eq!(bytes.len(), 2 + 2 * (2 + 4));
+
+        let mut m2 = ItemModule::new(cat.clone());
+        let mut r = Reads::new(&bytes);
+        BlockModule::read(&mut m2, &mut r, false);
+        assert_eq!(m2.total(), 14);
+        assert_eq!(m2.get(&cat[0]), 5);
+        assert_eq!(m2.get(&cat[2]), 9);
+        assert!(r.is_empty());
+    }
+
+    #[test]
+    fn legacy_read_uses_bytes() {
+        let cat = catalog();
+        let mut w = Writes::new();
+        w.b(1); // count
+        w.b(2); // item id as unsigned byte
+        w.i(3); // amount
+        let bytes = w.into_bytes();
+
+        let mut m = ItemModule::new(cat.clone());
+        let mut r = Reads::new(&bytes);
+        BlockModule::read(&mut m, &mut r, true);
+        assert_eq!(m.total(), 3);
+        assert_eq!(m.get(&cat[2]), 3);
     }
 
     #[test]

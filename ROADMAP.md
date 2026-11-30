@@ -4,16 +4,18 @@ Bottom-up port of Mindustry to Rust. Each phase depends on the previous one.
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
-## Phase 0 — Foundation (`arc` crate)
+## Phase 0 — Foundation (`arc` crate) — **DONE**
 - [x] `arc.math`: `Mathf`, `Angles`, `Rand`, `Interp`, `Scaled`, `WindowedMean`
 - [x] `arc.math.geom`: `Vec2`, `Rect`, `Geometry.overlap`, `QuadTree`
       (more: `Vec3`, `Mat`, shapes)
 - [x] `arc.struct`: `Seq`, `ObjectMap`, `ObjectSet`, `IntMap`, `IntSet`, `Bits`
       (more: `GridBits`, primitive arrays `IntSeq`/`FloatSeq`/...)
-- [x] `arc.util`: `Time`, `Interval`, `ArcRuntimeException`
-      (more: `Timer`, pooling, logging)
-- [ ] `arc` ECS base: `EntityComponent`, `Entityc`, component lifecycle
-- [ ] `arc` IO: `Reads`/`Writes` streams, `TypeIO`
+- [x] `arc.util`: `Time`, `Interval`, `ArcRuntimeException`, `pooling`
+      (`Pool`/`Poolable`/`Pools`) (more: `Timer`, logging)
+- [x] `arc` ECS base: `Entityc` lifecycle (`add`/`remove` guards, `afterRead`/
+      `afterSync` hooks), `EntityGroup`, `EntityComp`, id allocation
+- [x] `arc` IO: `Reads`/`Writes` (big-endian, Java `DataInput`/`DataOutput`
+      semantics) + `mindustry::io::TypeIO` object protocol
 
 ## Phase 1 — Content type system (`mindustry.ctype`, `mindustry.type`) — **DONE**
 - [x] `ctype::ContentType`
@@ -70,7 +72,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [ ] `maps`: generators, planet/map logic
 
 ## Phase 5 — Serialization & networking
-- [ ] `io`: save/load types, versions
+- [~] `io`: `TypeIO` object protocol (null/int/long/float/double/string/content/
+      bool/byte[]/bool[]/int[]/object[]/Vec2/Team/Unit); `Point2`/`TechNode`/
+      `Building`/`LAccess`/`UnitCommand` tags reserved
+- [ ] `io`: `SaveIO`, `SaveVersion`, versions, `MapIO`, `JsonIO`
 - [ ] `net`: packets, client/server
 
 ## Phase 6 — Assets & rendering
