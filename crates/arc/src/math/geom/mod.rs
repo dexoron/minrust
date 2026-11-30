@@ -1,7 +1,11 @@
 //! Mirrors `arc.math.geom`.
 
+mod geometry;
+mod rect;
 mod vec2;
 
+pub use geometry::overlap;
+pub use rect::Rect;
 pub use vec2::Vec2;
 
 /// Mirrors `arc.math.geom.Position`.

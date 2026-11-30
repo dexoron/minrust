@@ -8,12 +8,19 @@
 
 pub mod comp;
 
+mod collisions;
 mod entity_group;
+mod groups;
+mod unit;
 
+pub use collisions::{EntityCollisions, NeverSolid, SolidPred};
+pub use groups::Groups;
+pub use unit::Unit;
 pub use comp::{
-    DamageComp, Damagec, EntityComp, Entityc, HealthComp, Healthc, Itemsc, ItemsComp, Ownerc,
-    OwnerComp, PosComp, Posc, RotComp, Rotc, StatusComp, StatusRefs, Statusc, TeamComp, Teamc,
-    TimedComp, TimedKillComp, TimedKillc, Timedc, TimerComp, Timerc, VelComp, Velc,
+    DamageComp, Damagec, EntityComp, Entityc, HealthComp, Healthc, HitboxComp, Hitboxc, Itemsc,
+    ItemsComp, Ownerc, OwnerComp, PhysicsComp, Physicsc, PosComp, Posc, RotComp, Rotc, StatusComp,
+    StatusRefs, Statusc, TeamComp, Teamc, TimedComp, TimedKillComp, TimedKillc, Timedc, TimerComp,
+    Timerc, VelComp, Velc,
 };
 pub use entity_group::EntityGroup;
 pub use entity_group::{check_next_id, next_id};

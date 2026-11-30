@@ -6,7 +6,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 0 — Foundation (`arc` crate)
 - [x] `arc.math`: `Mathf`, `Angles`, `Rand`, `Interp`, `Scaled`, `WindowedMean`
-- [x] `arc.math.geom`: `Vec2` (more: `Vec3`, `Mat`, shapes)
+- [x] `arc.math.geom`: `Vec2`, `Rect`, `Geometry.overlap` (more: `Vec3`, `Mat`,
+      shapes, `QuadTree`)
 - [x] `arc.struct`: `Seq`, `ObjectMap`, `ObjectSet`, `IntMap`, `IntSet`, `Bits`
       (more: `GridBits`, primitive arrays `IntSeq`/`FloatSeq`/...)
 - [x] `arc.util`: `Time`, `Interval`, `ArcRuntimeException`
@@ -20,8 +21,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Content registry/loader (`ContentLoader`, analogue of `Vars.content`)
 - [~] `type`: `Item`, `Liquid`, `ItemStack`, `LiquidStack`, `Category`,
       `StatusEffect` (+ `StatusEntry`, transition handlers), partial `UnitType`;
-      `Block`, full `UnitType`, `BulletType` still todo
-- [x] Content instances: `content::Items` (22 items), `content::Liquids` (11 liquids),
+      `Block`, full `UnitType`, `BulletType` still todo- [x] Content instances: `content::Items` (22 items), `content::Liquids` (11 liquids),
       `content::StatusEffects` (23 effects) registered via `ContentLoader`;
       `Liquid.effect` wired; `Effect`/`Fx`/`CellLiquid` pending
 
@@ -37,13 +37,20 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       `VelComp`/`Velc`, `TeamComp`/`Teamc`, `TimerComp`/`Timerc`,
       `TimedComp`/`Timedc`, `TimedKillComp`/`TimedKillc`, `DamageComp`/`Damagec`,
       `StatusComp`/`Statusc` (apply/stack/transitions/update, dynamic effects),
-      `ItemsComp`/`Itemsc`, `OwnerComp`/`Ownerc`
+      `ItemsComp`/`Itemsc`, `OwnerComp`/`Ownerc`, `HitboxComp`/`Hitboxc`,
+      `PhysicsComp`/`Physicsc`
+- [x] `entities::EntityCollisions`: tile sweep (`move`/`moveDelta`/`overlapsTile`)
+      and swept-AABB `collide`; `Velc::move` consults `solidity()`
+- [x] `arc.math.geom`: `Rect`, `Geometry.overlap`
+- [x] First real entity: `entities::Unit` (type defaults, update order, all
+      ported components wired) + `entities::Groups` (`unit`, `all`)
 - [x] `game::Team` + `TeamRegistry` (256 teams, deterministic placeholders,
       palettes) and global `teams()`/`team(id)` accessors
-- [ ] Remaining components (`entities::comp`, 49 total): `Hitboxc`, `Physicsc`,
-      `Builder`, `Weapons`, ...
-- [ ] Entity types: `Unit`, `Building`, `Bullet`, `Puddle`, `Fire`, ...
-- [ ] Entity groups / `Groups` registry, entity IO (`read`/`write`)
+- [ ] Remaining components (`entities::comp`, 49 total): `Unitc`,
+      `Weaponsc`, `Shieldc`, `Builderc`, `Minerc`, ...
+- [ ] Remaining entities: `Building`, `Bullet`, `Puddle`, `Fire`, ...
+- [ ] Entity groups: `bullet`, `build`, `player`, ... + `QuadTree` spatial index
+- [ ] Entity IO (`read`/`write`)
 
 ## Phase 4 — Game logic
 - [ ] `game`: `Team`, `Rules`, `GameState`, `WaveSpawner`

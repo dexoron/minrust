@@ -1,0 +1,377 @@
+//! Mirrors `mindustry.entities.EntityCollisions`.
+//!
+//! World tiles are not ported, so the static `solid`/`legsSolid`/`waterSolid`
+//! predicates are absent: every entry point takes a [`SolidPred`] instead.
+//!
+//! `QuadTree` is also not ported yet: [`EntityCollisions::update_physics`] and
+//! [`EntityCollisions::collide_group`] are TODO (they need the spatial index and
+//! a `Hitboxc`-aware entity group). The rectangle sweep and the swept-AABB
+//! intersection are fully ported.
+
+use arc::math::Mathf;
+use arc::math::geom::{overlap, Rect, Vec2};
+
+use crate::VARS_TILESIZE;
+
+use super::comp::Hitboxc;
+
+/// Moves in 1-unit chunks.
+const SEG: f32 = 1.0;
+const MAX_DELTA: f32 = 1000.0;
+
+/// Mirrors `EntityCollisions.SolidPred`.
+pub trait SolidPred {
+    fn solid(&self, x: i32, y: i32) -> bool;
+}
+
+impl<F: Fn(i32, i32) -> bool> SolidPred for F {
+    fn solid(&self, x: i32, y: i32) -> bool {
+        self(x, y)
+    }
+}
+
+/// A predicate that never reports a solid tile.
+pub struct NeverSolid;
+
+impl SolidPred for NeverSolid {
+    fn solid(&self, _x: i32, _y: i32) -> bool {
+        false
+    }
+}
+
+/// Collision helpers (Java keeps these in one reusable instance).
+#[derive(Debug, Default)]
+pub struct EntityCollisions {
+    vector: Vec2,
+    r1: Rect,
+    r2: Rect,
+    tmp: Rect,
+}
+
+impl EntityCollisions {
+    pub fn new() -> Self {
+        EntityCollisions::default()
+    }
+
+    /// Moves the entity only if it does not start inside a solid tile.
+    pub fn move_check(
+        &mut self,
+        entity: &mut dyn Hitboxc,
+        deltax: f32,
+        deltay: f32,
+        solid: &dyn SolidPred,
+    ) {
+        if !solid.solid(entity.tile_x(), entity.tile_y()) {
+            self.move_entity(entity, deltax, deltay, solid);
+        }
+    }
+
+    /// Moves the entity, resolving solid-tile overlaps (Java `move`).
+    pub fn move_entity(
+        &mut self,
+        entity: &mut dyn Hitboxc,
+        mut deltax: f32,
+        mut deltay: f32,
+        solid: &dyn SolidPred,
+    ) {
+        // Check for NaN.
+        if (deltax.abs() < 0.0001 && deltay.abs() < 0.0001)
+            || deltax.is_nan()
+            || deltay.is_nan()
+        {
+            return;
+        }
+
+        deltax = Mathf::clamp_f(deltax, -MAX_DELTA, MAX_DELTA);
+        deltay = Mathf::clamp_f(deltay, -MAX_DELTA, MAX_DELTA);
+
+        let mut movedx = false;
+        entity.hitbox_tile(&mut self.r1);
+        let r = Mathf::round(self.r1.width / VARS_TILESIZE).max(1);
+
+        while deltax.abs() > 0.0 || !movedx {
+            movedx = true;
+            let step = deltax.abs().min(SEG) * Mathf::sign(deltax) as f32;
+            self.move_delta(entity, step, 0.0, r, true, solid);
+
+            if deltax.abs() >= SEG {
+                deltax -= SEG * Mathf::sign(deltax) as f32;
+            } else {
+                deltax = 0.0;
+            }
+        }
+
+        let mut movedy = false;
+        while deltay.abs() > 0.0 || !movedy {
+            movedy = true;
+            let step = deltay.abs().min(SEG) * Mathf::sign(deltay) as f32;
+            self.move_delta(entity, 0.0, step, r, false, solid);
+
+            if deltay.abs() >= SEG {
+                deltay -= SEG * Mathf::sign(deltay) as f32;
+            } else {
+                deltay = 0.0;
+            }
+        }
+    }
+
+    /// Moves along one axis and pushes out of any overlapping solid tiles.
+    pub fn move_delta(
+        &mut self,
+        entity: &mut dyn Hitboxc,
+        deltax: f32,
+        deltay: f32,
+        r: i32,
+        x_axis: bool,
+        solid: &dyn SolidPred,
+    ) {
+        entity.hitbox_tile(&mut self.r1);
+        entity.hitbox_tile(&mut self.r2);
+        self.r1.x += deltax;
+        self.r1.y += deltay;
+
+        let tilex =
+            Mathf::round((self.r1.x + self.r1.width / 2.0) / VARS_TILESIZE);
+        let tiley =
+            Mathf::round((self.r1.y + self.r1.height / 2.0) / VARS_TILESIZE);
+
+        for dx in -r..=r {
+            for dy in -r..=r {
+                let wx = dx + tilex;
+                let wy = dy + tiley;
+                if solid.solid(wx, wy) {
+                    self.tmp
+                        .set_size_square(VARS_TILESIZE)
+                        .set_center(wx as f32 * VARS_TILESIZE, wy as f32 * VARS_TILESIZE);
+
+                    if self.tmp.overlaps(&self.r1) {
+                        let v = overlap(&self.r1, &self.tmp, x_axis);
+                        self.r1.x += v.x;
+                        self.r1.y += v.y;
+                    }
+                }
+            }
+        }
+
+        let (dx, dy) = (self.r1.x - self.r2.x, self.r1.y - self.r2.y);
+        entity.trns_xy(dx, dy);
+    }
+
+    /// Whether `rect` overlaps any solid tile around its center.
+    pub fn overlaps_tile(&mut self, rect: &Rect, solid: Option<&dyn SolidPred>) -> bool {
+        let solid = match solid {
+            Some(s) => s,
+            None => return false,
+        };
+
+        rect.get_center(&mut self.vector);
+        let r = Mathf::round(self.r1.width / VARS_TILESIZE).max(1);
+
+        // Assumes tiles are centered.
+        let tilex = Mathf::round(self.vector.x / VARS_TILESIZE);
+        let tiley = Mathf::round(self.vector.y / VARS_TILESIZE);
+
+        for dx in -r..=r {
+            for dy in -r..=r {
+                let wx = dx + tilex;
+                let wy = dy + tiley;
+                if solid.solid(wx, wy) {
+                    self.r2
+                        .set_centered(wx as f32 * VARS_TILESIZE, wy as f32 * VARS_TILESIZE, VARS_TILESIZE);
+                    if self.r2.overlaps(rect) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// Swept AABB intersection between rectangles `a` and `b` moving by
+    /// `(vax, vay)` / `(vbx, vby)`. Writes the impact point to `out`.
+    pub fn collide_rect(
+        x1: f32,
+        y1: f32,
+        w1: f32,
+        h1: f32,
+        vx1: f32,
+        vy1: f32,
+        x2: f32,
+        y2: f32,
+        w2: f32,
+        h2: f32,
+        vx2: f32,
+        vy2: f32,
+        out: &mut Vec2,
+    ) -> bool {
+        let px = vx1;
+        let py = vy1;
+
+        let mut vx1 = vx1;
+        let mut vy1 = vy1;
+        vx1 -= vx2;
+        vy1 -= vy2;
+
+        let (x_inv_entry, x_inv_exit);
+        let (y_inv_entry, y_inv_exit);
+
+        if vx1 > 0.0 {
+            x_inv_entry = x2 - (x1 + w1);
+            x_inv_exit = (x2 + w2) - x1;
+        } else {
+            x_inv_entry = (x2 + w2) - x1;
+            x_inv_exit = x2 - (x1 + w1);
+        }
+
+        if vy1 > 0.0 {
+            y_inv_entry = y2 - (y1 + h1);
+            y_inv_exit = (y2 + h2) - y1;
+        } else {
+            y_inv_entry = (y2 + h2) - y1;
+            y_inv_exit = y2 - (y1 + h1);
+        }
+
+        let x_entry = x_inv_entry / vx1;
+        let x_exit = x_inv_exit / vx1;
+        let y_entry = y_inv_entry / vy1;
+        let y_exit = y_inv_exit / vy1;
+
+        let entry_time = x_entry.max(y_entry);
+        let exit_time = x_exit.min(y_exit);
+
+        if entry_time > exit_time
+            || x_exit < 0.0
+            || y_exit < 0.0
+            || x_entry > 1.0
+            || y_entry > 1.0
+        {
+            false
+        } else {
+            out.set_xy(x1 + w1 / 2.0 + px * entry_time, y1 + h1 / 2.0 + py * entry_time);
+            true
+        }
+    }
+
+    /// TODO: needs `QuadTree` (fills the tree and refreshes last positions).
+    pub fn update_physics<T>(&mut self, _group: &mut T) {}
+
+    /// TODO: needs `QuadTree` + a `Hitboxc`-aware group.
+    pub fn collide_group<T>(&mut self, _group: &mut T) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::entities::comp::{EntityComp, HitboxComp, Hitboxc, PosComp};
+
+    struct Body {
+        entity: EntityComp,
+        pos: PosComp,
+        hitbox: HitboxComp,
+    }
+
+    impl Body {
+        fn new(x: f32, y: f32, hit_size: f32) -> Self {
+            let mut pos = PosComp::new();
+            pos.set(x, y);
+            Body {
+                entity: EntityComp::new(),
+                pos,
+                hitbox: HitboxComp { last_x: x, last_y: y, ..HitboxComp::new(hit_size) },
+            }
+        }
+    }
+
+    impl crate::entities::comp::Entityc for Body {
+        fn id(&self) -> i32 {
+            self.entity.id
+        }
+        fn is_added(&self) -> bool {
+            self.entity.added
+        }
+        fn set_added(&mut self, added: bool) {
+            self.entity.added = added;
+        }
+    }
+
+    impl crate::entities::comp::Posc for Body {
+        fn get_x(&self) -> f32 {
+            self.pos.x
+        }
+        fn get_y(&self) -> f32 {
+            self.pos.y
+        }
+        fn set_xy(&mut self, x: f32, y: f32) {
+            self.pos.x = x;
+            self.pos.y = y;
+        }
+    }
+
+    impl Hitboxc for Body {
+        fn hitbox_comp(&self) -> &HitboxComp {
+            &self.hitbox
+        }
+        fn hitbox_comp_mut(&mut self) -> &mut HitboxComp {
+            &mut self.hitbox
+        }
+    }
+
+    #[test]
+    fn free_move_trns_by_delta() {
+        let mut c = EntityCollisions::new();
+        let mut b = Body::new(0.0, 0.0, 4.0);
+        c.move_entity(&mut b, 5.0, 3.0, &NeverSolid);
+        assert_eq!((b.pos.x, b.pos.y), (5.0, 3.0));
+    }
+
+    #[test]
+    fn solid_tile_blocks_movement() {
+        let mut c = EntityCollisions::new();
+        let mut b = Body::new(0.0, 0.0, 4.0);
+        // Tile (1, 0) occupies world x in [4, 12].
+        let solid = |x: i32, y: i32| x == 1 && y == 0;
+        c.move_entity(&mut b, 20.0, 0.0, &solid);
+        // The hitbox (radius 2) cannot pass the tile edge at x = 4.
+        assert!(b.pos.x < 4.0);
+        assert!(b.pos.x > 0.0);
+    }
+
+    #[test]
+    fn move_check_ignores_solid_start() {
+        let mut c = EntityCollisions::new();
+        let mut b = Body::new(0.0, 0.0, 4.0);
+        let solid = |x: i32, y: i32| x == 0 && y == 0;
+        c.move_check(&mut b, 10.0, 0.0, &solid);
+        assert_eq!((b.pos.x, b.pos.y), (0.0, 0.0));
+    }
+
+    #[test]
+    fn swept_collision_hits() {
+        let mut out = Vec2::zero();
+        // A moves diagonally by (10, 10) into B at (10, 10).
+        // With a zero component the upstream math divides by zero and reports a
+        // miss, so both axes must move.
+        let hit = EntityCollisions::collide_rect(
+            0.0, 0.0, 4.0, 4.0, 10.0, 10.0, 10.0, 10.0, 4.0, 4.0, 0.0, 0.0, &mut out,
+        );
+        assert!(hit);
+        // Entry at t = 0.6: 2 + 10*0.6 = 8 on both axes.
+        assert!((out.x - 8.0).abs() < 1e-4);
+        assert!((out.y - 8.0).abs() < 1e-4);
+
+        let miss = EntityCollisions::collide_rect(
+            0.0, 0.0, 4.0, 4.0, 10.0, 10.0, 100.0, 100.0, 4.0, 4.0, 0.0, 0.0, &mut out,
+        );
+        assert!(!miss);
+    }
+
+    #[test]
+    fn overlaps_tile_checks_neighborhood() {
+        let mut c = EntityCollisions::new();
+        let mut rect = Rect::default();
+        rect.set_centered(4.0, 4.0, 4.0);
+        let solid = |x: i32, y: i32| x == 1 && y == 0;
+        assert!(c.overlaps_tile(&rect, Some(&solid)));
+        assert!(!c.overlaps_tile(&rect, None));
+    }
+}

@@ -91,6 +91,13 @@ index so multiplier accumulation order is preserved.
 `StatusEffects.none/boss/dynamic` statics are passed in explicitly as
 `StatusRefs`; never hardcode their content ids.
 
+`Unit` composes the ported component structs and implements their traits. Watch
+out for duplicate method names across supertraits (`Healthc::damage` vs
+`StatusUnit::damage`): qualify with `<Trait>::method(self, ...)` inside impls.
+`EntityComp` is data-only — use `Entityc::add/remove` on the entity, not on the
+struct. `EntityGroup::remove_by_id` does not clear the entity's `added` flag
+(Java behaves the same); call `Entityc::remove` for that.
+
 ## Content system
 
 - Registration is **explicit**: `ContentLoader::handle_content(arc.clone())`; there
