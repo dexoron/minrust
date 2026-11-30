@@ -57,7 +57,8 @@ Rust has no overloading: split Java overloads into distinct names, e.g.
   (the suite is the main correctness signal).
 - When a dependency isn't ported yet, add a documented `TODO`/stub rather than
   silently changing behavior (existing stubs: `net.client()` treated as false,
-  collision solidity, `Effect`/`Fx`, `CellLiquid.update`).
+  collision solidity, `Effect`/`Fx`, `CellLiquid.update`, `Statusc::status_floor`
+  (no world yet), `BlockModule` IO).
 
 ## ECS pattern (critical)
 
@@ -78,7 +79,17 @@ Entity ids come from `EntityGroup::next_id()`.
 
 Pitfall: an inherent method with the same name as a trait method (e.g. an inherent
 `init`) can lose to the trait method in method resolution. Use distinct names
-(`Liquid::setup`) or qualify the call.
+(`Liquid::setup`) or qualify the call. Java `update()` overrides are split the same
+way (`update_timed`, `update_items`, `update_statuses`).
+
+Java code that passes `self` *and* a `&mut` element of a `Seq` field (transition
+handlers, status updates) does not translate directly: take the element out with
+`Seq::remove`, call through the reborrowed `self`, then `insert` it back at the same
+index so multiplier accumulation order is preserved.
+
+`StatusEntry.effect` is `Option<Arc<StatusEffect>>` (Java's nullable field). The
+`StatusEffects.none/boss/dynamic` statics are passed in explicitly as
+`StatusRefs`; never hardcode their content ids.
 
 ## Content system
 

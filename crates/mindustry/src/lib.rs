@@ -14,3 +14,4 @@ pub mod entities;
 pub mod game;
 pub mod graphics;
 pub mod r#type;
+pub mod world;

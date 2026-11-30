@@ -11,9 +11,9 @@ pub mod comp;
 mod entity_group;
 
 pub use comp::{
-    DamageComp, Damagec, EntityComp, Entityc, HealthComp, Healthc, PosComp, Posc, RotComp, Rotc,
-    TeamComp, Teamc, TimedComp, TimedKillComp, TimedKillc, Timedc, TimerComp, Timerc, VelComp,
-    Velc,
+    DamageComp, Damagec, EntityComp, Entityc, HealthComp, Healthc, Itemsc, ItemsComp, Ownerc,
+    OwnerComp, PosComp, Posc, RotComp, Rotc, StatusComp, StatusRefs, Statusc, TeamComp, Teamc,
+    TimedComp, TimedKillComp, TimedKillc, Timedc, TimerComp, Timerc, VelComp, Velc,
 };
 pub use entity_group::EntityGroup;
 pub use entity_group::{check_next_id, next_id};

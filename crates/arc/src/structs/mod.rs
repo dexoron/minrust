@@ -6,12 +6,14 @@
 //! Maps/sets wrap the standard library containers; Java's `ObjectMap`/`IntMap`
 //! are unordered, so this preserves their (unspecified) ordering guarantees.
 
+mod bits;
 mod int_map;
 mod int_set;
 mod object_map;
 mod object_set;
 mod seq;
 
+pub use bits::Bits;
 pub use int_map::IntMap;
 pub use int_set::IntSet;
 pub use object_map::ObjectMap;

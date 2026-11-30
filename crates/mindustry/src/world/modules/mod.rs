@@ -1,0 +1,7 @@
+//! Mirrors `mindustry.world.modules`.
+
+pub mod block_module;
+pub mod item_module;
+
+pub use block_module::BlockModule;
+pub use item_module::ItemModule;

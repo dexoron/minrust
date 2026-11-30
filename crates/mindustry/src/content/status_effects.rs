@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use arc::graphics::Color;
 
-use crate::ctype::{Content, ContentLoader};
+use crate::ctype::ContentLoader;
 use crate::graphics::Pal;
 use crate::r#type::StatusEffect;
 
@@ -171,14 +171,14 @@ impl StatusEffects {
             let burning2 = burning.clone();
             burning.init(move || {
                 burning2.opposite(&[wet, freezing]);
-                let id = burning2.id();
+                let burning3 = burning2.clone();
                 let td = burning2.transition_damage;
                 burning2.affinity(
                     &tarred,
                     Box::new(move |unit, result, time| {
                         unit.damage_pierce(td);
                         let t = (time + result.time).min(300.0);
-                        result.set(id, t);
+                        result.set(&burning3, t);
                     }),
                 );
             });
@@ -236,13 +236,13 @@ impl StatusEffects {
             let melting2 = melting.clone();
             melting.init(move || {
                 melting2.opposite(&[wet, freezing]);
-                let id = melting2.id();
+                let melting3 = melting2.clone();
                 melting2.affinity(
                     &tarred,
                     Box::new(move |unit, result, time| {
                         unit.damage_pierce(8.0);
                         let t = (time + result.time).min(200.0);
-                        result.set(id, t);
+                        result.set(&melting3, t);
                     }),
                 );
             });
@@ -253,20 +253,22 @@ impl StatusEffects {
             let burning = burning.clone();
             let tarred2 = tarred.clone();
             tarred.init(move || {
-                let melting_id = melting.id();
-                let burning_id = burning.id();
                 let m = melting.clone();
                 let b = burning.clone();
+                let m2 = m.clone();
+                let b2 = b.clone();
                 tarred2.affinity(
                     &m,
                     Box::new(move |_unit, result, time| {
-                        result.set(melting_id, result.time + time);
+                        let t = result.time + time;
+                        result.set(&m2, t);
                     }),
                 );
                 tarred2.affinity(
                     &b,
                     Box::new(move |_unit, result, time| {
-                        result.set(burning_id, result.time + time);
+                        let t = result.time + time;
+                        result.set(&b2, t);
                     }),
                 );
             });

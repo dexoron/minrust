@@ -18,14 +18,17 @@ use std::sync::{Arc, Mutex};
 
 use arc::graphics::Color;
 use arc::structs::{ObjectMap, ObjectSet};
+use arc::util::Time;
 
 use crate::ctype::{Content, ContentBase, ContentType, MappableContent, UnlockableContent};
 
-/// The subset of unit operations that status transition handlers require.
+/// The subset of unit operations that status effects require.
 /// Implemented later by the real `Unit` entity.
 pub trait StatusUnit {
     fn damage_pierce(&mut self, amount: f32);
     fn damage(&mut self, amount: f32);
+    /// `HealthComp.damageContinuousPierce(amount)`.
+    fn damage_continuous_pierce(&mut self, amount: f32);
     fn heal(&mut self, amount: f32);
     fn x(&self) -> f32;
     fn y(&self) -> f32;
@@ -33,9 +36,12 @@ pub trait StatusUnit {
 }
 
 /// Mirrors `mindustry.entities.units.StatusEntry`.
+///
+/// Java stores the `StatusEffect` object itself; here that is an `Arc` so
+/// entries remain cheap and the effect can be shared.
 #[derive(Clone, Debug)]
 pub struct StatusEntry {
-    pub effect_id: i16,
+    pub effect: Option<Arc<StatusEffect>>,
     pub time: f32,
     /// For interval damage.
     pub damage_time: f32,
@@ -53,7 +59,7 @@ pub struct StatusEntry {
 impl Default for StatusEntry {
     fn default() -> Self {
         StatusEntry {
-            effect_id: -1,
+            effect: None,
             time: 0.0,
             damage_time: 0.0,
             damage_multiplier: 1.0,
@@ -68,10 +74,15 @@ impl Default for StatusEntry {
 }
 
 impl StatusEntry {
-    pub fn set(&mut self, effect_id: i16, time: f32) -> &mut Self {
-        self.effect_id = effect_id;
+    pub fn set(&mut self, effect: &Arc<StatusEffect>, time: f32) -> &mut Self {
+        self.effect = Some(effect.clone());
         self.time = time;
         self
+    }
+
+    /// Content id of the entry's effect, or `-1` when empty (Java `null`).
+    pub fn effect_id(&self) -> i16 {
+        self.effect.as_ref().map(|e| e.id()).unwrap_or(-1)
     }
 }
 
@@ -218,25 +229,27 @@ impl StatusEffect {
     }
 
     /// Declares opposite effects.
-    pub fn opposite(&self, others: &[Arc<StatusEffect>]) {
+    ///
+    /// Takes `&Arc<Self>` (rather than `&self`) because the reverse handler has
+    /// to capture a shared handle to this effect, mirroring Java's
+    /// `other.handleOpposite(this)`.
+    pub fn opposite(self: &Arc<Self>, others: &[Arc<StatusEffect>]) {
         for other in others {
-            self.handle_opposite(other.id());
-            other.handle_opposite(self.id());
+            self.handle_opposite(other);
+            other.handle_opposite(self);
         }
     }
 
-    fn handle_opposite(&self, other_id: i16) {
-        self.opposites.lock().unwrap().add(other_id);
-        self.trans(
-            other_id,
-            Box::new(move |_unit, result, time| {
-                result.time -= time * 0.5;
-                if result.time <= 0.0 {
-                    result.time = time;
-                    result.effect_id = other_id;
-                }
-            }),
-        );
+    fn handle_opposite(&self, other: &Arc<StatusEffect>) {
+        self.opposites.lock().unwrap().add(other.id());
+        let other = other.clone();
+        self.trans(other.id(), Box::new(move |_unit, result, time| {
+            result.time -= time * 0.5;
+            if result.time <= 0.0 {
+                result.time = time;
+                result.effect = Some(other.clone());
+            }
+        }));
     }
 
     pub fn reacts_with(&self, effect_id: i16) -> bool {
@@ -260,6 +273,40 @@ impl StatusEffect {
             false
         }
     }
+
+    /// Runs every tick on the affected unit while time is greater than 0.
+    ///
+    /// TODO: the random `Fx` branch is omitted until the effect system exists.
+    pub fn update_unit(&self, unit: &mut dyn StatusUnit, entry: &mut StatusEntry) {
+        if self.damage > 0.0 {
+            unit.damage_continuous_pierce(self.damage);
+        } else if self.damage < 0.0 {
+            unit.heal(-1.0 * self.damage * Time::delta());
+        }
+
+        if self.interval_damage_time > 0.0 {
+            entry.damage_time += Time::delta();
+            if entry.damage_time >= self.interval_damage_time {
+                entry.damage_time %= self.interval_damage_time;
+                if self.interval_damage_pierce {
+                    unit.damage_pierce(self.interval_damage);
+                } else {
+                    unit.damage(self.interval_damage);
+                }
+            }
+        }
+    }
+
+    /// Called when status effect is removed.
+    pub fn on_removed(&self, _unit: &mut dyn StatusUnit) {}
+
+    /// Called when the effect is (re)applied.
+    ///
+    /// TODO: `applyEffect` (`Fx`) is not ported yet.
+    pub fn applied(&self, _unit: &mut dyn StatusUnit, _time: f32, _extend: bool) {}
+
+    /// TODO: `draw` needs the render layer.
+    pub fn draw_unit(&self, _unit: &mut dyn StatusUnit, _time: f32) {}
 }
 
 impl Content for StatusEffect {
@@ -349,6 +396,7 @@ mod tests {
     struct FakeUnit {
         damage_taken: f32,
         pierce_taken: f32,
+        healed: f32,
     }
 
     impl StatusUnit for FakeUnit {
@@ -358,7 +406,12 @@ mod tests {
         fn damage(&mut self, amount: f32) {
             self.damage_taken += amount;
         }
-        fn heal(&mut self, _amount: f32) {}
+        fn damage_continuous_pierce(&mut self, amount: f32) {
+            self.pierce_taken += amount;
+        }
+        fn heal(&mut self, amount: f32) {
+            self.healed += amount;
+        }
         fn x(&self) -> f32 {
             0.0
         }
@@ -380,16 +433,16 @@ mod tests {
 
         let mut unit = FakeUnit::default();
         let mut entry = StatusEntry::default();
-        entry.set(b.id(), 10.0);
+        entry.set(&b, 10.0);
         a.apply_transition(&mut unit, b.id(), &mut entry, 10.0);
         assert_eq!(entry.time, 5.0);
-        assert_eq!(entry.effect_id, b.id());
+        assert_eq!(entry.effect_id(), b.id());
 
-        entry.set(b.id(), 1.0);
+        entry.set(&b, 1.0);
         a.apply_transition(&mut unit, b.id(), &mut entry, 10.0);
         // would end -> reset to the applied time
         assert_eq!(entry.time, 10.0);
-        assert_eq!(entry.effect_id, b.id());
+        assert_eq!(entry.effect_id(), b.id());
     }
 
     #[test]
@@ -398,23 +451,46 @@ mod tests {
         let b = Arc::new(StatusEffect::new("b"));
         a.set_id(0);
         b.set_id(1);
-        let a_id = a.id();
+        let a2 = a.clone();
         a.affinity(
             &b,
             Box::new(move |unit, result, time| {
                 unit.damage_pierce(8.0);
-                result.set(a_id, result.time + time);
+                let t = result.time + time;
+                result.set(&a2, t);
             }),
         );
 
         let mut unit = FakeUnit::default();
         let mut entry = StatusEntry::default();
-        entry.set(b.id(), 2.0);
+        entry.set(&b, 2.0);
         assert!(a.reacts_with(b.id()));
         assert!(!a.reacts_with(999));
         a.apply_transition(&mut unit, b.id(), &mut entry, 3.0);
         assert_eq!(unit.pierce_taken, 8.0);
-        assert_eq!(entry.effect_id, a_id);
+        assert_eq!(entry.effect_id(), a.id());
         assert_eq!(entry.time, 5.0);
+    }
+
+    #[test]
+    fn update_applies_continuous_and_interval_damage() {
+        Time::set_delta(1.0);
+        let mut e = StatusEffect::new("corroded");
+        e.damage = 0.5;
+        e.interval_damage = 20.0;
+        e.interval_damage_time = 2.0;
+
+        let mut unit = FakeUnit::default();
+        let mut entry = StatusEntry::default();
+        let effect = Arc::new(e);
+        entry.set(&effect, 10.0);
+
+        effect.update_unit(&mut unit, &mut entry);
+        assert_eq!(unit.pierce_taken, 0.5);
+        assert_eq!(entry.damage_time, 1.0);
+        effect.update_unit(&mut unit, &mut entry);
+        assert_eq!(unit.pierce_taken, 1.0); // continuous damage only
+        assert_eq!(unit.damage_taken, 20.0); // interval damage is not piercing
+        assert_eq!(entry.damage_time, 0.0);
     }
 }

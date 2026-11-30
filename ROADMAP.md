@@ -5,10 +5,10 @@ Bottom-up port of Mindustry to Rust. Each phase depends on the previous one.
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 0 — Foundation (`arc` crate)
-- [x] `arc.math`: `Mathf`, `Angles`, `Rand`, `Interp`, `Scaled`
+- [x] `arc.math`: `Mathf`, `Angles`, `Rand`, `Interp`, `Scaled`, `WindowedMean`
 - [x] `arc.math.geom`: `Vec2` (more: `Vec3`, `Mat`, shapes)
-- [x] `arc.struct`: `Seq`, `ObjectMap`, `ObjectSet`, `IntMap`, `IntSet`
-      (more: `Bits`, `GridBits`, primitive arrays `IntSeq`/`FloatSeq`/...)
+- [x] `arc.struct`: `Seq`, `ObjectMap`, `ObjectSet`, `IntMap`, `IntSet`, `Bits`
+      (more: `GridBits`, primitive arrays `IntSeq`/`FloatSeq`/...)
 - [x] `arc.util`: `Time`, `Interval`, `ArcRuntimeException`
       (more: `Timer`, pooling, logging)
 - [ ] `arc` ECS base: `EntityComponent`, `Entityc`, component lifecycle
@@ -19,8 +19,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] `ctype::Content`, `MappableContent`, `UnlockableContent` (as traits) + `ContentBase`
 - [x] Content registry/loader (`ContentLoader`, analogue of `Vars.content`)
 - [~] `type`: `Item`, `Liquid`, `ItemStack`, `LiquidStack`, `Category`,
-      `StatusEffect` (+ `StatusEntry`, transition handlers) done;
-      `Block`, `UnitType`, `BulletType` still todo
+      `StatusEffect` (+ `StatusEntry`, transition handlers), partial `UnitType`;
+      `Block`, full `UnitType`, `BulletType` still todo
 - [x] Content instances: `content::Items` (22 items), `content::Liquids` (11 liquids),
       `content::StatusEffects` (23 effects) registered via `ContentLoader`;
       `Liquid.effect` wired; `Effect`/`Fx`/`CellLiquid` pending
@@ -28,17 +28,20 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 ## Phase 2 — World
 - [ ] `world::Tile`, `world::Tiles`, `world::World`, `world::Block`
 - [ ] Blocks: distribution, production, power, defense, storage, logic, ...
-- [ ] `world.modules` (buildings, consumers, producers)
+- [~] `world.modules`: `BlockModule`, `ItemModule` (counts, stack helpers,
+      flow statistics) done; `LiquidModule`/`PowerModule`/... pending
 
 ## Phase 3 — Entities (Arc ECS mirror)
 - [x] Base `Entityc` trait, `EntityComp`, `EntityGroup` (+ `next_id`/`check_next_id`)
 - [x] Components: `PosComp`/`Posc`, `HealthComp`/`Healthc`, `RotComp`/`Rotc`,
       `VelComp`/`Velc`, `TeamComp`/`Teamc`, `TimerComp`/`Timerc`,
-      `TimedComp`/`Timedc`, `TimedKillComp`/`TimedKillc`, `DamageComp`/`Damagec`
+      `TimedComp`/`Timedc`, `TimedKillComp`/`TimedKillc`, `DamageComp`/`Damagec`,
+      `StatusComp`/`Statusc` (apply/stack/transitions/update, dynamic effects),
+      `ItemsComp`/`Itemsc`, `OwnerComp`/`Ownerc`
 - [x] `game::Team` + `TeamRegistry` (256 teams, deterministic placeholders,
       palettes) and global `teams()`/`team(id)` accessors
 - [ ] Remaining components (`entities::comp`, 49 total): `Hitboxc`, `Physicsc`,
-      `Itemsc`, ... 
+      `Builder`, `Weapons`, ...
 - [ ] Entity types: `Unit`, `Building`, `Bullet`, `Puddle`, `Fire`, ...
 - [ ] Entity groups / `Groups` registry, entity IO (`read`/`write`)
 
