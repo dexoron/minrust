@@ -31,6 +31,12 @@ pub type BuildId = u32;
 /// Java's `recentDamageTime` constant.
 pub const RECENT_DAMAGE_TIME: f32 = 60.0 * 5.0;
 
+fn is_power_consumer(cons: &Arc<dyn crate::world::consumers::Consume>) -> bool {
+    cons.as_any()
+        .downcast_ref::<crate::world::consumers::ConsumePower>()
+        .is_some()
+}
+
 /// A building entity.
 #[derive(Debug)]
 pub struct Building {
@@ -72,6 +78,10 @@ pub struct Building {
     pub proximity: Vec<BuildId>,
     /// Cyclic dump index (`BuildingComp.cdump`).
     pub cdump: usize,
+    /// Accumulator for `dumpAccumulate()`.
+    pub dump_accum: f32,
+    /// Block-specific building state (`BuildingComp` subclasses).
+    pub data: crate::world::blocks::data::BuildData,
 }
 
 impl Building {
@@ -88,6 +98,7 @@ impl Building {
         item_catalog: Arc<Vec<Arc<Item>>>,
         liquid_catalog: Arc<Vec<Arc<Liquid>>>,
     ) -> Self {
+        let data = (block.data_factory)(&block);
         let mut health = HealthComp::new();
         let max = block.computed_health();
         health.max_health = max;
@@ -139,6 +150,35 @@ impl Building {
             power: None,
             proximity: Vec::new(),
             cdump: 0,
+            dump_accum: 0.0,
+            data,
+        }
+    }
+
+    /// `BuildingComp.getProgressIncrease(float)`.
+    pub fn get_progress_increase(&self, base_time: f32) -> f32 {
+        1.0 / base_time * self.edelta()
+    }
+
+    /// `BuildingComp.put(Item)` — check whether a nearby block accepts.
+    pub fn can_dump(&self, _to: &Building, _item: &Arc<Item>) -> bool {
+        true
+    }
+
+    /// `BuildingComp.getLiquidDestination(Building, Liquid)` — base returns self.
+    pub fn get_liquid_destination(&self, _from: &Building, _liquid: &Arc<Liquid>) -> BuildId {
+        self.id
+    }
+
+    /// `BuildingComp.canDumpLiquid(Building, Liquid)`.
+    pub fn can_dump_liquid(&self, _to: &Building, _liquid: &Arc<Liquid>) -> bool {
+        true
+    }
+
+    /// `BuildingComp.incrementDump(int)`.
+    pub fn increment_dump(&mut self, prox: usize) {
+        if prox != 0 {
+            self.cdump = (self.cdump + 1) % prox;
         }
     }
 
@@ -271,11 +311,19 @@ impl Building {
         self.optional_efficiency = 1.0;
         self.should_consume_power = true;
 
-        if self.block.cons_power.is_some() {
-            // Java skips the `shouldConsumePower` check for `block.consPower`
-            // itself, so a consumer without power still requests it.
-            let result = self.power.as_ref().map(|p| p.status).unwrap_or(0.0);
+        // First pass: minimum efficiency of any non-optional consumer.
+        for cons in &self.block.non_optional_consumers {
+            let result = cons.efficiency(self);
+            // The power consumer itself does not gate `shouldConsumePower`.
+            if !is_power_consumer(cons) && result <= 0.0000001 {
+                self.should_consume_power = false;
+            }
             min_efficiency = min_efficiency.min(result);
+        }
+
+        // Optional consumers only affect `optionalEfficiency`.
+        for cons in &self.block.optional_consumers {
+            self.optional_efficiency = self.optional_efficiency.min(cons.efficiency(self));
         }
 
         self.efficiency = min_efficiency;
@@ -288,6 +336,14 @@ impl Building {
         }
 
         self.update_efficiency_multiplier();
+
+        // Second pass: update every consumer based on efficiency.
+        if update && self.efficiency > 0.0 {
+            let consumers = self.block.update_consumers.clone();
+            for cons in consumers {
+                cons.update(self);
+            }
+        }
     }
 
     /// `BuildingComp.updateTile()` — base no-op.
@@ -319,11 +375,13 @@ impl Building {
         self.last_damage_time + RECENT_DAMAGE_TIME >= Time::time()
     }
 
-    /// `BuildingComp.acceptItem(Building, Item)` — the `consumesItem` check is
-    /// simplified to "has items" until block consumers are ported.
+    /// `BuildingComp.acceptItem(Building, Item)`.
     pub fn accept_item(&self, _source: &Building, item: &Arc<Item>) -> bool {
         match &self.items {
-            Some(items) => items.get(item) < self.get_maximum_accepted(item),
+            Some(items) => {
+                self.block.consumes_item(item)
+                    && items.get(item) < self.get_maximum_accepted(item)
+            }
             None => false,
         }
     }
@@ -336,8 +394,8 @@ impl Building {
     }
 
     /// `BuildingComp.acceptLiquid(Building, Liquid)`.
-    pub fn accept_liquid(&self, _source: &Building, _liquid: &Arc<Liquid>) -> bool {
-        self.block.has_liquids
+    pub fn accept_liquid(&self, _source: &Building, liquid: &Arc<Liquid>) -> bool {
+        self.block.has_liquids && self.block.consumes_liquid(liquid)
     }
 
     /// `BuildingComp.handleLiquid(Building, Liquid, float)`.
@@ -362,7 +420,10 @@ impl Building {
         // `acceptItem(self(), item)` is only reachable for a building; the
         // caller passes `self` in Java, so mirror that with a local check.
         let accept = match &self.items {
-            Some(items) => items.get(item) < self.get_maximum_accepted(item),
+            Some(items) => {
+                self.block.consumes_item(item)
+                    && items.get(item) < self.get_maximum_accepted(item)
+            }
             None => false,
         };
         if accept
@@ -578,12 +639,12 @@ mod tests {
         )
     }
 
-    fn block() -> Arc<Block> {
+    fn block(item: &Arc<Item>, liquid: &Arc<Liquid>) -> Arc<Block> {
         let mut b = Block::new("test-block");
-        b.has_items = true;
-        b.has_liquids = true;
         b.item_capacity = 10;
         b.liquid_capacity = 30.0;
+        b.consume_item(item.clone(), 1);
+        b.consume_liquid(liquid.clone(), 0.1);
         b.init_block();
         Arc::new(b)
     }
@@ -592,7 +653,7 @@ mod tests {
         let (items, liquids) = catalogs();
         let b = Building::create(
             0,
-            block(),
+            block(&items[0], &liquids[0]),
             crate::game::team(1).clone(),
             2,
             3,
@@ -633,7 +694,8 @@ mod tests {
         assert_eq!(b.items.as_ref().unwrap().get(&items[0]), 1);
 
         assert_eq!(b.accept_stack(&items[0], 20, None), 9);
-        assert_eq!(b.accept_stack(&items[1], 20, None), 10);
+        // `items[1]` is not consumed by this block, so it accepts nothing.
+        assert_eq!(b.accept_stack(&items[1], 20, None), 0);
         assert_eq!(b.remove_stack(&items[0], 1), 1);
         b.handle_stack(&items[1], 4);
         assert_eq!(b.items.as_ref().unwrap().total(), 4);
@@ -645,7 +707,20 @@ mod tests {
 
     #[test]
     fn efficiency_without_consumers() {
-        let (mut b, _, _) = build();
+        let (items, liquids) = catalogs();
+        let mut plain = Block::new("plain");
+        plain.has_items = true;
+        plain.init_block();
+        let mut b = Building::create(
+            0,
+            Arc::new(plain),
+            crate::game::team(1).clone(),
+            0,
+            0,
+            0,
+            items.clone(),
+            liquids.clone(),
+        );
         b.update_consumption();
         assert_eq!(b.potential_efficiency, 1.0);
         assert_eq!(b.efficiency, 1.0);

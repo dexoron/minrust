@@ -151,6 +151,24 @@ is named `hit_impulse` to avoid clashing with `Physicsc::impulse`.
   `power_*`) are `impl World` in the same crate. `Tile::solid/team/is_center`
   cannot resolve a building without the arena, so use `World::solid`,
   `World::tile_team`, `World::is_center`.
+- Consumers are `Arc<dyn Consume>` stored on `Block`. `Block::init_block()` calls
+  `init_consumers()`, which fills `optional_consumers`/`non_optional_consumers`/
+  `update_consumers`, applies each consumer, and refreshes `cons_power`. Add
+  consumers **before** `init_block()`; re-run `init_consumers()` if added later.
+  Flags (`optional`/`booster`/`update`) live in `ConsumeBase`; `multiplier` is a
+  `fn(&Building) -> f32` so consumers stay `Send + Sync`.
+- Per-block building state (`Java` inner-class fields) lives in
+  `world::blocks::data::BuildData`, created by `Block::data_factory`. Java virtual
+  overrides (`acceptItem`, `handleItem`, `removeStack`, `updateTile`, ...) are
+  dispatched by `World::building_accept_item`/`building_handle_item`/
+  `building_remove_stack` and the `update_buildings()` loop
+  (`world/blocks/dispatch.rs`). Do **not** call `Building::accept_item` directly
+  from transfer/block code when the target block can override it.
+- `World::update_buildings()` is the headless `Groups.build` update loop; it
+  skips blocks with `update == false`.
+- Item timestamps (`DirectionalItemBuffer`/`ItemBuffer`) use a packed
+  `(item, time)` long; the exact `@Struct` bit layout is a documented
+  save-format TODO.
 - `PowerGraph`s also live in a world arena (`World::graphs`) and reference
   buildings by `BuildId`; `PowerModule.graph` is an `Option<u32>` graph index.
   The graph algorithms are `impl World` methods in `world::blocks::power::graph`.

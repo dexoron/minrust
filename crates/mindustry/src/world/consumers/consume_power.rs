@@ -1,14 +1,14 @@
 //! Mirrors `mindustry.world.consumers.ConsumePower`.
-//!
-//! The Java `Consume` base class (efficiency/trigger/display machinery) is not
-//! ported; only the power consumer data and its `requestedPower` calculation
-//! are needed by the power graph.
 
 use crate::world::building::Building;
+use crate::world::Block;
+
+use super::consume::{Consume, ConsumeBase};
 
 /// Consumer class for blocks which consume power while connected to a graph.
 #[derive(Debug, Clone, Copy)]
 pub struct ConsumePower {
+    pub base: ConsumeBase,
     /// The maximum amount of power which can be processed per tick.
     pub usage: f32,
     /// The maximum power capacity, in power units.
@@ -19,12 +19,7 @@ pub struct ConsumePower {
 
 impl ConsumePower {
     pub fn new(usage: f32, capacity: f32, buffered: bool) -> Self {
-        ConsumePower { usage, capacity, buffered }
-    }
-
-    /// `ConsumePower.ignore()` — buffered consumers are ignored for efficiency.
-    pub fn ignore(&self) -> bool {
-        self.buffered
+        ConsumePower { base: ConsumeBase::default(), usage, capacity, buffered }
     }
 
     /// `ConsumePower.requestedPower(Building)`.
@@ -35,6 +30,29 @@ impl ConsumePower {
         } else {
             self.usage * if entity.should_consume() { 1.0 } else { 0.0 }
         }
+    }
+}
+
+impl Consume for ConsumePower {
+    fn base(&self) -> &ConsumeBase {
+        &self.base
+    }
+
+    fn ignore(&self) -> bool {
+        self.buffered
+    }
+
+    fn apply(&self, block: &mut Block) {
+        block.has_power = true;
+        block.cons_power = Some(*self);
+    }
+
+    fn efficiency(&self, build: &Building) -> f32 {
+        build.power.as_ref().map(|p| p.status).unwrap_or(0.0)
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
     }
 }
 
@@ -53,12 +71,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn requested_power_branches() {
-        // `requestedPower` needs a `Building`; the arithmetic of the unbuffered
-        // branch is exercised through the power graph tests. Here only the
-        // argument-independent parts are checked.
+    fn flags_and_requested_power_math() {
         let c = ConsumePower::new(2.0, 0.0, false);
         assert!(!c.ignore());
+        assert!(!c.is_optional());
+        assert!(c.updates());
         assert_eq!(c.usage, 2.0);
 
         let b = ConsumePower::new(0.0, 100.0, true);

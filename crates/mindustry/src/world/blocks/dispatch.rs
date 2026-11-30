@@ -1,0 +1,159 @@
+//! Virtual-dispatch equivalents for `Building` subclass overrides.
+//!
+//! Java overrides `acceptItem`/`handleItem`/`updateTile`/... in each block's
+//! inner build class. Here the block state lives in [`BuildData`] and these
+//! `impl World` methods dispatch on it. Callers (transfer, conveyors, power)
+//! must use them instead of [`Building::accept_item`] directly.
+
+use std::sync::Arc;
+
+use crate::r#type::{Item, Liquid};
+
+use super::data::BuildData;
+use crate::world::building::BuildId;
+use crate::world::World;
+
+/// The dispatched block family.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Base,
+    Router,
+    Junction,
+}
+
+impl World {
+    fn data_kind(&self, id: BuildId) -> Option<Kind> {
+        self.building(id).map(|b| match &b.data {
+            BuildData::Router(_) => Kind::Router,
+            BuildData::Junction(_) => Kind::Junction,
+            _ => Kind::Base,
+        })
+    }
+
+    /// `Building.nearby(int rotation)` — 0: +x, 1: +y, 2: -x, 3: -y.
+    pub fn build_at_rotation(&self, id: BuildId, rotation: i32) -> Option<BuildId> {
+        let b = self.building(id)?;
+        let (dx, dy) = match rotation {
+            0 => (1, 0),
+            1 => (0, 1),
+            2 => (-1, 0),
+            3 => (0, -1),
+            _ => return None,
+        };
+        self.build_id(b.tile_x as i32 + dx, b.tile_y as i32 + dy)
+    }
+
+    /// `source.relativeTo(target.tile)` — the relative direction of `target`
+    /// from `source` (used by junctions/sorters/gates).
+    pub fn relative_between(&self, source: BuildId, target: BuildId) -> i8 {
+        match (self.building(source), self.building(target)) {
+            (Some(s), Some(t)) => s.relative_to_xy(t.tile_x as i32, t.tile_y as i32),
+            _ => -1,
+        }
+    }
+
+    /// Dispatches `Building.acceptItem(Building, Item)`.
+    pub fn building_accept_item(&self, target: BuildId, source: BuildId, item: &Arc<Item>) -> bool {
+        match self.data_kind(target) {
+            Some(Kind::Router) => self.router_accept(target, source, item),
+            Some(Kind::Junction) => self.junction_accept(target, source, item),
+            Some(Kind::Base) => {
+                let t = self.building(target).unwrap();
+                match self.building(source) {
+                    Some(s) => t.accept_item(s, item),
+                    None => t.accept_item(t, item),
+                }
+            }
+            None => false,
+        }
+    }
+
+    /// Dispatches `Building.handleItem(Building, Item)`.
+    pub fn building_handle_item(&mut self, target: BuildId, source: BuildId, item: &Arc<Item>) {
+        match self.data_kind(target) {
+            Some(Kind::Router) => self.router_handle(target, source, item),
+            Some(Kind::Junction) => self.junction_handle(target, source, item),
+            Some(Kind::Base) => {
+                if let Some(b) = self.building_mut(target) {
+                    if let Some(items) = &mut b.items {
+                        items.add(item, 1);
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Dispatches `Building.removeStack(Item, int)`.
+    pub fn building_remove_stack(&mut self, target: BuildId, item: &Arc<Item>, amount: i32) -> i32 {
+        match self.data_kind(target) {
+            Some(Kind::Router) => self.router_remove_stack(target, item, amount),
+            Some(_) => self
+                .building_mut(target)
+                .map(|b| b.remove_stack(item, amount))
+                .unwrap_or(0),
+            None => 0,
+        }
+    }
+
+    /// Dispatches `Building.acceptLiquid(Building, Liquid)`.
+    pub fn building_accept_liquid(
+        &self,
+        target: BuildId,
+        source: BuildId,
+        liquid: &Arc<Liquid>,
+    ) -> bool {
+        match (self.building(target), self.building(source)) {
+            (Some(t), Some(s)) => t.accept_liquid(s, liquid),
+            (Some(t), None) => t.accept_liquid(t, liquid),
+            _ => false,
+        }
+    }
+
+    /// Dispatches `Building.handleLiquid(Building, Liquid, float)`.
+    pub fn building_handle_liquid(
+        &mut self,
+        target: BuildId,
+        _source: BuildId,
+        liquid: &Arc<Liquid>,
+        amount: f32,
+    ) {
+        if let Some(b) = self.building_mut(target) {
+            if let Some(liquids) = &mut b.liquids {
+                liquids.add(liquid, amount);
+            }
+        }
+    }
+
+    /// `BuildingComp.onProximityUpdate()` dispatch (conveyor `next` links).
+    pub fn building_on_proximity_update(&mut self, id: BuildId) {
+        match self.data_kind(id) {
+            Some(Kind::Base) | None => {}
+            Some(_) => {}
+        }
+    }
+
+    /// Updates every building with `block.update`.
+    ///
+    /// Java's `Groups.build` iterates updating entities; this is the headless
+    /// equivalent, dispatching per-block logic first.
+    pub fn update_buildings(&mut self) {
+        let ids: Vec<BuildId> = self
+            .each_building()
+            .filter(|b| b.block.update)
+            .map(|b| b.id)
+            .collect();
+
+        for id in ids {
+            match self.data_kind(id) {
+                Some(Kind::Router) => self.update_router(id),
+                Some(Kind::Junction) => self.update_junction(id),
+                _ => {
+                    if let Some(b) = self.building_mut(id) {
+                        b.update_building();
+                    }
+                }
+            }
+        }
+    }
+}

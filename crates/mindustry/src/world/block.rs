@@ -15,8 +15,10 @@ use crate::ctype::{Content, ContentBase, ContentType, MappableContent, Unlockabl
 use crate::entities::effect::Effect;
 use crate::entities::BulletType;
 use crate::graphics::CacheLayer;
-use crate::r#type::{Category, ItemStack, Liquid, StatusEffect};
-use crate::world::consumers::ConsumePower;
+use crate::r#type::{Category, Item, ItemStack, Liquid, LiquidStack, StatusEffect};
+use crate::world::consumers::{
+    Consume, ConsumeItemFilter, ConsumeItems, ConsumeLiquid, ConsumeLiquids, ConsumePower,
+};
 use crate::VARS_TILESIZE;
 use std::sync::Arc;
 
@@ -51,6 +53,10 @@ pub struct Block {
     pub replaceable: bool,
     /// Whether this logic block is privileged (`Block.privileged`).
     pub privileged: bool,
+    /// Interval between item dump attempts, in ticks (`Block.dumpTime`).
+    pub dump_time: f32,
+    /// Timer slot used for dumping (`Block.timerDump`).
+    pub timer_dump: i32,
     /// Whether this block is solid.
     pub solid: bool,
     /// Whether this block *can* be solid.
@@ -99,6 +105,28 @@ pub struct Block {
     pub has_power: bool,
     /// Whether this block consumes power (`Block.consumesPower`, default true).
     pub consumes_power: bool,
+    /// Whether this block accepts items from other blocks (`Block.acceptsItems`).
+    pub accepts_items: bool,
+    /// Which item ids this block accepts (`Block.itemFilter`).
+    pub item_filter: Vec<bool>,
+    /// Which liquid ids this block accepts (`Block.liquidFilter`).
+    pub liquid_filter: Vec<bool>,
+    /// All consumers (`Block.consumers`).
+    pub consumers: Vec<Arc<dyn Consume>>,
+    /// Consumers that influence base efficiency (`Block.nonOptionalConsumers`).
+    pub non_optional_consumers: Vec<Arc<dyn Consume>>,
+    /// Optional consumers (`Block.optionalConsumers`).
+    pub optional_consumers: Vec<Arc<dyn Consume>>,
+    /// Consumers that run `update()` (`Block.updateConsumers`).
+    pub update_consumers: Vec<Arc<dyn Consume>>,
+    /// Whether this block transfers items instantly (`Block.instantTransfer`).
+    pub instant_transfer: bool,
+    /// Maximum number of consecutive instant-transfer blocks.
+    pub max_consecutive: i32,
+    /// Whether this block can be unloaded by unloaders (`Block.unloadable`).
+    pub unloadable: bool,
+    /// Whether this block can be overdriven (`Block.canOverdrive`).
+    pub can_overdrive: bool,
     /// Whether this block produces power (`Block.outputsPower`).
     pub outputs_power: bool,
     /// Whether this block can conduct power without being a consumer/producer.
@@ -113,10 +141,21 @@ pub struct Block {
     pub no_update_disabled: bool,
     /// Power produced per tick at full efficiency (`PowerGenerator.powerProduction`).
     pub power_production: f32,
+    /// Block-specific speed (`Router.speed`, `Junction.speed`, ...).
+    pub speed: f32,
+    /// Whether this is an overflow gate (`OverflowGate`).
+    pub overflow_gate: bool,
+    /// Item buffer capacity per side (`Junction.capacity`).
+    pub buffer_capacity: i32,
+    /// Creates the per-building state for this block (`Block.newBuilding`'s
+    /// subclass state).
+    pub data_factory: fn(&Block) -> super::blocks::data::BuildData,
     /// Maximum items this block can carry (usually per item type).
     pub item_capacity: i32,
     /// Maximum total liquids when `has_liquids`.
     pub liquid_capacity: f32,
+    /// Liquid pressure multiplier (`Block.liquidPressure`).
+    pub liquid_pressure: f32,
     /// Whether this block outputs items.
     pub outputs_liquid: bool,
     /// Item this block drops (drills).
@@ -167,6 +206,8 @@ impl Block {
             always_replace: false,
             replaceable: true,
             privileged: false,
+            dump_time: 5.0,
+            timer_dump: 0,
             solid: false,
             solidifes: false,
             placeable_on: true,
@@ -191,6 +232,17 @@ impl Block {
             has_liquids: false,
             has_power: false,
             consumes_power: true,
+            accepts_items: false,
+            item_filter: Vec::new(),
+            liquid_filter: Vec::new(),
+            consumers: Vec::new(),
+            non_optional_consumers: Vec::new(),
+            optional_consumers: Vec::new(),
+            update_consumers: Vec::new(),
+            instant_transfer: false,
+            max_consecutive: 2,
+            unloadable: true,
+            can_overdrive: true,
             outputs_power: false,
             conductive_power: false,
             insulated: false,
@@ -198,8 +250,13 @@ impl Block {
             cons_power: None,
             no_update_disabled: false,
             power_production: 0.0,
+            speed: 0.0,
+            overflow_gate: false,
+            buffer_capacity: 0,
+            data_factory: super::blocks::data::empty_build_data,
             item_capacity: 10,
             liquid_capacity: -1.0,
+            liquid_pressure: 1.0,
             outputs_liquid: false,
             item_drop: None,
             light_liquid: None,
@@ -248,6 +305,13 @@ impl Block {
                 value as i32
             };
         }
+
+        // Java allocates `timerDump` with `timers++` at field initialization;
+        // ported blocks have no other timers yet, so it is slot 0.
+        self.timer_dump = self.timers;
+        self.timers += 1;
+
+        self.init_consumers();
     }
 
     /// `Block.isStatic()` — walls are cached and never have buildings.
@@ -300,19 +364,127 @@ impl Block {
         self.placeable_on && (!floor_is_liquid || self.placeable_liquid)
     }
 
-    /// Mirrors `Block.consumePower(float)`: installs a power consumer and marks
-    /// the block as powered.
+    /// Mirrors `Block.consume(T)`: adds a consumer. There can only be one
+    /// power consumer, so a new one replaces the existing one.
+    pub fn consume(&mut self, consume: Arc<dyn Consume>) {
+        if consume.as_any().downcast_ref::<ConsumePower>().is_some() {
+            self.consumers
+                .retain(|c| c.as_any().downcast_ref::<ConsumePower>().is_none());
+        }
+        self.consumers.push(consume);
+    }
+
+    /// Mirrors `Block.consumePower(float)`.
     pub fn consume_power(&mut self, power_per_tick: f32) {
-        self.cons_power = Some(ConsumePower::new(power_per_tick, 0.0, false));
-        self.has_power = true;
-        self.has_consumers = true;
+        self.consume(Arc::new(ConsumePower::new(power_per_tick, 0.0, false)));
     }
 
     /// Mirrors `Block.consumePowerBuffered(float)`.
     pub fn consume_power_buffered(&mut self, capacity: f32) {
-        self.cons_power = Some(ConsumePower::new(0.0, capacity, true));
-        self.has_power = true;
-        self.has_consumers = true;
+        self.consume(Arc::new(ConsumePower::new(0.0, capacity, true)));
+    }
+
+    /// Mirrors `Block.consumeItem(Item, int)`.
+    pub fn consume_item(&mut self, item: Arc<Item>, amount: i32) {
+        self.consume(Arc::new(ConsumeItems::single(item, amount)));
+    }
+
+    /// Mirrors `Block.consumeItems(ItemStack[])`.
+    pub fn consume_items(&mut self, items: Vec<ItemStack>) {
+        self.consume(Arc::new(ConsumeItems::new(items)));
+    }
+
+    /// Mirrors `Block.consumeLiquid(Liquid, float)`.
+    pub fn consume_liquid(&mut self, liquid: Arc<Liquid>, amount: f32) {
+        self.consume(Arc::new(ConsumeLiquid::new(liquid, amount)));
+    }
+
+    /// Mirrors `Block.consumeLiquids(LiquidStack[])`.
+    pub fn consume_liquids(&mut self, liquids: Vec<LiquidStack>) {
+        self.consume(Arc::new(ConsumeLiquids::new(liquids)));
+    }
+
+    /// Mirrors `Block.consumeItemFilter` via an explicit catalog + predicate.
+    pub fn consume_item_filter(
+        &mut self,
+        catalog: Arc<Vec<Arc<Item>>>,
+        filter: Arc<crate::world::consumers::ItemFilter>,
+    ) {
+        self.consume(Arc::new(ConsumeItemFilter::new(catalog, filter)));
+    }
+
+    /// Registers an accepted item id (`Block.itemFilter[id] = true`).
+    pub fn set_item_filter(&mut self, id: usize) {
+        if self.item_filter.len() <= id {
+            self.item_filter.resize(id + 1, false);
+        }
+        self.item_filter[id] = true;
+    }
+
+    /// Registers an accepted liquid id (`Block.liquidFilter[id] = true`).
+    pub fn set_liquid_filter(&mut self, id: usize) {
+        if self.liquid_filter.len() <= id {
+            self.liquid_filter.resize(id + 1, false);
+        }
+        self.liquid_filter[id] = true;
+    }
+
+    /// `Block.consumesItem(Item)`.
+    pub fn consumes_item(&self, item: &Arc<Item>) -> bool {
+        self.item_filter.get(item.id() as usize).copied().unwrap_or(false)
+    }
+
+    /// `Block.consumesLiquid(Liquid)`.
+    pub fn consumes_liquid(&self, liquid: &Arc<Liquid>) -> bool {
+        self.liquid_filter.get(liquid.id() as usize).copied().unwrap_or(false)
+    }
+
+    /// `Block.init()`'s consumer setup: splits consumers into the optional /
+    /// non-optional / update lists, applies them and refreshes `consPower`.
+    ///
+    /// Call after all consumers are registered, before sharing the block.
+    pub fn init_consumers(&mut self) {
+        self.optional_consumers = self
+            .consumers
+            .iter()
+            .filter(|c| c.is_optional() && !c.ignore())
+            .cloned()
+            .collect();
+        self.non_optional_consumers = self
+            .consumers
+            .iter()
+            .filter(|c| !c.is_optional() && !c.ignore())
+            .cloned()
+            .collect();
+        self.update_consumers = self
+            .consumers
+            .iter()
+            .filter(|c| c.updates() && !c.ignore())
+            .cloned()
+            .collect();
+        self.has_consumers = !self.consumers.is_empty();
+
+        let consumers = self.consumers.clone();
+        for cons in consumers {
+            cons.apply(self);
+        }
+
+        self.cons_power = self.consumers.iter().find_map(|c| {
+            c.as_any()
+                .downcast_ref::<ConsumePower>()
+                .copied()
+        });
+
+        if self.outputs_power {
+            self.has_power = true;
+        }
+        if !self.outputs_power {
+            if let Some(cons) = &mut self.cons_power {
+                if cons.buffered {
+                    cons.buffered = false;
+                }
+            }
+        }
     }
 
     /// `Block.outputsItems()` — true if this block outputs items.
