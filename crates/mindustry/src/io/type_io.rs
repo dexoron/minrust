@@ -11,7 +11,7 @@
 //! Content lookups take an explicit [`ContentLoader`] (there is no global
 //! `Vars.content`); pass `None` to write content as null.
 
-use arc::math::geom::Vec2;
+use arc::math::geom::{Point2, Vec2};
 use arc::util::io::{Reads, Writes};
 
 use crate::ctype::{Content, ContentLoader, ContentType};
@@ -56,13 +56,18 @@ pub enum ObjectValue {
     Double(f64),
     Str(String),
     /// Content, written as `(content type ordinal, id)`.
-    Content { kind: ContentType, id: i16 },
+    Content {
+        kind: ContentType,
+        id: i16,
+    },
     Bool(bool),
     Bytes(Vec<u8>),
     Ints(Vec<i32>),
     Bools(Vec<bool>),
     Vec2(Vec2),
     Vec2s(Vec<Vec2>),
+    Point2(Point2),
+    Point2s(Vec<Point2>),
     /// Team id (`Team.id`).
     Team(i32),
     /// Entity id for a unit.
@@ -149,6 +154,22 @@ impl TypeIO {
                 for vec in v {
                     write.f(vec.x);
                     write.f(vec.y);
+                }
+            }
+            ObjectValue::Point2(v) => {
+                write.b(object_type::POINT2 as i32);
+                write.s(v.x);
+                write.s(v.y);
+            }
+            ObjectValue::Point2s(v) => {
+                if v.len() > MAX_ARRAY_SIZE {
+                    panic!("Array size too large: {}", v.len());
+                }
+                write.b(object_type::POINT2_ARRAY as i32);
+                write.s(v.len() as i32);
+                for point in v {
+                    write.s(point.x);
+                    write.s(point.y);
                 }
             }
             ObjectValue::Team(id) => {
@@ -273,6 +294,23 @@ impl TypeIO {
                 }
                 ObjectValue::Vec2s(out)
             }
+            object_type::POINT2 => {
+                ObjectValue::Point2(Point2::new(read.s() as i32, read.s() as i32))
+            }
+            object_type::POINT2_ARRAY => {
+                if !allow_arrays {
+                    panic!("Nested arrays are not allowed");
+                }
+                let len = read.s();
+                if len < 0 || len as usize > max_array_size {
+                    panic!("Invalid array size: {}", len);
+                }
+                let mut out = Vec::with_capacity(len as usize);
+                for _ in 0..len {
+                    out.push(Point2::new(read.s() as i32, read.s() as i32));
+                }
+                ObjectValue::Point2s(out)
+            }
             object_type::TEAM => ObjectValue::Team(read.ub()),
             object_type::UNIT => ObjectValue::Unit(read.i()),
             object_type::OBJECT_ARRAY => {
@@ -348,6 +386,15 @@ impl TypeIO {
         out
     }
 
+    pub fn write_point2(write: &mut Writes, point: &Point2) {
+        write.s(point.x);
+        write.s(point.y);
+    }
+
+    pub fn read_point2(read: &mut Reads<'_>) -> Point2 {
+        Point2::new(read.s() as i32, read.s() as i32)
+    }
+
     /// `writeEntity(Writes, Entityc)`: unit id.
     pub fn write_entity(write: &mut Writes, unit: Option<&Unit>) {
         match unit {
@@ -386,7 +433,10 @@ impl TypeIO {
 
     /// Convenience: content value for a piece of content.
     pub fn content_value(content: &dyn Content) -> ObjectValue {
-        ObjectValue::Content { kind: content.content_type(), id: content.id() }
+        ObjectValue::Content {
+            kind: content.content_type(),
+            id: content.id(),
+        }
     }
 }
 
@@ -417,11 +467,20 @@ mod tests {
     fn scalars_roundtrip_with_type_tags() {
         assert_eq!(roundtrip(ObjectValue::Null), ObjectValue::Null);
         assert_eq!(roundtrip(ObjectValue::Int(-7)), ObjectValue::Int(-7));
-        assert_eq!(roundtrip(ObjectValue::Long(i64::MIN)), ObjectValue::Long(i64::MIN));
+        assert_eq!(
+            roundtrip(ObjectValue::Long(i64::MIN)),
+            ObjectValue::Long(i64::MIN)
+        );
         assert_eq!(roundtrip(ObjectValue::Float(1.5)), ObjectValue::Float(1.5));
-        assert_eq!(roundtrip(ObjectValue::Double(-2.5)), ObjectValue::Double(-2.5));
+        assert_eq!(
+            roundtrip(ObjectValue::Double(-2.5)),
+            ObjectValue::Double(-2.5)
+        );
         assert_eq!(roundtrip(ObjectValue::Bool(true)), ObjectValue::Bool(true));
-        assert_eq!(roundtrip(ObjectValue::Str("hi".into())), ObjectValue::Str("hi".into()));
+        assert_eq!(
+            roundtrip(ObjectValue::Str("hi".into())),
+            ObjectValue::Str("hi".into())
+        );
 
         // The first byte is always the type tag.
         let mut w = Writes::new();
@@ -451,6 +510,17 @@ mod tests {
             roundtrip(ObjectValue::Vec2s(vec![Vec2::new(0.0, 1.0)])),
             ObjectValue::Vec2s(vec![Vec2::new(0.0, 1.0)])
         );
+        assert_eq!(
+            roundtrip(ObjectValue::Point2(Point2::new(-12, 34))),
+            ObjectValue::Point2(Point2::new(-12, 34))
+        );
+        assert_eq!(
+            roundtrip(ObjectValue::Point2s(vec![
+                Point2::new(1, 2),
+                Point2::new(-3, 4)
+            ])),
+            ObjectValue::Point2s(vec![Point2::new(1, 2), Point2::new(-3, 4)])
+        );
         let nested = ObjectValue::Objects(vec![
             ObjectValue::Int(1),
             ObjectValue::Str("x".into()),
@@ -463,23 +533,38 @@ mod tests {
     fn content_and_team_values() {
         let (loader, items) = loader();
         let value = TypeIO::content_value(items.copper.as_ref());
-        assert_eq!(value, ObjectValue::Content { kind: ContentType::Item, id: 0 });
+        assert_eq!(
+            value,
+            ObjectValue::Content {
+                kind: ContentType::Item,
+                id: 0
+            }
+        );
 
         let mut w = Writes::new();
         TypeIO::write_object(&mut w, &value);
         let bytes = w.into_bytes();
         let mut r = Reads::new(&bytes);
-        assert_eq!(TypeIO::read_object(&mut r, Some(&loader), false, true), value);
+        assert_eq!(
+            TypeIO::read_object(&mut r, Some(&loader), false, true),
+            value
+        );
 
         // Unknown ids read back as null.
         let mut w = Writes::new();
         TypeIO::write_object(
             &mut w,
-            &ObjectValue::Content { kind: ContentType::Item, id: 9999 },
+            &ObjectValue::Content {
+                kind: ContentType::Item,
+                id: 9999,
+            },
         );
         let bytes = w.into_bytes();
         let mut r = Reads::new(&bytes);
-        assert_eq!(TypeIO::read_object(&mut r, Some(&loader), false, true), ObjectValue::Null);
+        assert_eq!(
+            TypeIO::read_object(&mut r, Some(&loader), false, true),
+            ObjectValue::Null
+        );
 
         assert_eq!(roundtrip(ObjectValue::Team(2)), ObjectValue::Team(2));
         assert_eq!(roundtrip(ObjectValue::Unit(42)), ObjectValue::Unit(42));

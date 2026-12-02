@@ -137,7 +137,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 5 — Serialization & networking
 - [~] `io`: `TypeIO` object protocol (null/int/long/float/double/string/content/
-      bool/byte[]/bool[]/int[]/object[]/Vec2/Team/Unit); `Point2`/`TechNode`/
+      bool/byte[]/bool[]/int[]/object[]/Vec2/Point2/Team/Unit); `TechNode`/
       `Building`/`LAccess`/`UnitCommand` tags reserved
 - [ ] `io`: `SaveIO`, `SaveVersion`, versions, `MapIO`, `JsonIO`
 - [ ] `net`: packets, client/server
