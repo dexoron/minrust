@@ -15,5 +15,6 @@ pub mod game;
 pub mod graphics;
 pub mod io;
 pub mod maps;
+pub mod net;
 pub mod r#type;
 pub mod world;
