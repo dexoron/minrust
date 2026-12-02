@@ -15,9 +15,9 @@ use std::sync::Arc;
 use arc::math::geom::Vec2;
 
 use crate::entities::comp::{
-    EntityComp, Entityc, HealthComp, Healthc, HitboxComp, Hitboxc, Itemsc, ItemsComp, Ownerc,
-    OwnerComp, PhysicsComp, Physicsc, PosComp, Posc, RotComp, Rotc, StatusComp, StatusRefs,
-    Statusc, TeamComp, Teamc, VelComp, Velc,
+    EntityComp, Entityc, HealthComp, Healthc, HitboxComp, Hitboxc, ItemsComp, Itemsc, OwnerComp,
+    Ownerc, PhysicsComp, Physicsc, PosComp, Posc, RotComp, Rotc, ShieldComp, Shieldc, StatusComp,
+    StatusRefs, Statusc, TeamComp, Teamc, VelComp, Velc,
 };
 use crate::game::Team;
 use crate::r#type::{StatusUnit, UnitType};
@@ -30,7 +30,9 @@ pub struct Unit {
     pub health: HealthComp,
     pub rot: RotComp,
     pub team: TeamComp,
-    pub hitbox: HitboxComp,    pub status: StatusComp,
+    pub hitbox: HitboxComp,
+    pub status: StatusComp,
+    pub shield: ShieldComp,
     pub items: ItemsComp,
     pub physics: PhysicsComp,
     pub owner: OwnerComp,
@@ -52,6 +54,7 @@ impl Unit {
             team: TeamComp::new(team),
             hitbox: HitboxComp::new(unit_type.hit_size),
             status: StatusComp::new(refs),
+            shield: ShieldComp::new(),
             items: ItemsComp::new(),
             physics: PhysicsComp::new(),
             owner: OwnerComp::new(),
@@ -103,6 +106,7 @@ impl Entityc for Unit {
         self.update_statuses();
         self.update_items();
         self.update_hit_time();
+        self.update_shield();
     }
 
     /// Generated `add()`: guard, group registration (done by `EntityGroup`),
@@ -168,6 +172,25 @@ impl Healthc for Unit {
     }
     fn set_dead(&mut self, dead: bool) {
         self.health.dead = dead;
+    }
+
+    fn absorb_damage(&mut self, amount: f32) -> f32 {
+        Shieldc::absorb_damage(self, amount)
+    }
+}
+
+impl Shieldc for Unit {
+    fn shield(&self) -> f32 {
+        self.shield.shield
+    }
+    fn set_shield(&mut self, shield: f32) {
+        self.shield.shield = shield.max(0.0);
+    }
+    fn shield_alpha(&self) -> f32 {
+        self.shield.shield_alpha
+    }
+    fn set_shield_alpha(&mut self, alpha: f32) {
+        self.shield.shield_alpha = alpha;
     }
 }
 
@@ -303,7 +326,7 @@ mod tests {
     use super::*;
     use crate::content::status_effects::StatusEffects;
     use crate::ctype::{Content, ContentLoader};
-    use crate::entities::comp::{Healthc, Itemsc, Statusc};
+    use crate::entities::comp::{Healthc, Itemsc, Shieldc, Statusc};
 
     fn setup() -> (StatusEffects, Arc<Team>) {
         let mut loader = ContentLoader::new();
@@ -355,6 +378,7 @@ mod tests {
 
     #[test]
     fn update_runs_component_lifecycle() {
+        arc::util::Time::set_delta(1.0);
         let (s, team) = setup();
         let mut ty = UnitType::new("dagger");
         ty.setup();
@@ -377,7 +401,10 @@ mod tests {
         assert_eq!(u.get_duration(&s.burning), 4.0);
 
         // Items clamp to capacity and item time lerps.
-        u.add_item_amount(&crate::content::items::Items::load(&mut ContentLoader::new()).copper, 9999);
+        u.add_item_amount(
+            &crate::content::items::Items::load(&mut ContentLoader::new()).copper,
+            9999,
+        );
         u.update();
         assert_eq!(u.items.stack.as_ref().unwrap().amount, u.item_capacity());
         assert!(u.items.item_time > 0.0);
@@ -404,5 +431,28 @@ mod tests {
         Healthc::damage(&mut u, 1000.0);
         assert!(u.dead());
         assert!(!u.is_added());
+    }
+
+    #[test]
+    fn shield_absorbs_damage_before_health_and_fades() {
+        let (s, team) = setup();
+        let mut ty = UnitType::new("shielded");
+        ty.health = 100.0;
+        ty.setup();
+        let mut u = unit(ty, &s, team);
+        u.set_shield(25.0);
+
+        Healthc::damage(&mut u, 10.0);
+        assert_eq!(u.health(), 100.0);
+        assert_eq!(u.shield(), 15.0);
+        assert_eq!(u.shield_alpha(), 1.0);
+
+        Healthc::damage_pierce(&mut u, 20.0);
+        assert_eq!(u.health(), 95.0);
+        assert_eq!(u.shield(), 0.0);
+
+        arc::util::Time::set_delta(1.0);
+        u.update_shield();
+        assert!((u.shield_alpha() - 14.0 / 15.0).abs() < 1e-6);
     }
 }

@@ -19,14 +19,14 @@ mod unit;
 pub use bullet::Bullet;
 pub use bullet_type::BulletType;
 pub use collisions::{legs_solid, solid, water_solid, EntityCollisions, NeverSolid, SolidPred};
-pub use effect::Effect;
-pub use groups::Groups;
-pub use unit::Unit;
 pub use comp::{
-    DamageComp, Damagec, EntityComp, Entityc, HealthComp, Healthc, HitboxComp, Hitboxc, Itemsc,
-    ItemsComp, Ownerc, OwnerComp, PhysicsComp, Physicsc, PosComp, Posc, RotComp, Rotc, StatusComp,
-    StatusRefs, Statusc, TeamComp, Teamc, TimedComp, TimedKillComp, TimedKillc, Timedc, TimerComp,
-    Timerc, VelComp, Velc,
+    DamageComp, Damagec, EntityComp, Entityc, HealthComp, Healthc, HitboxComp, Hitboxc, ItemsComp,
+    Itemsc, OwnerComp, Ownerc, PhysicsComp, Physicsc, PosComp, Posc, RotComp, Rotc, ShieldComp,
+    Shieldc, StatusComp, StatusRefs, Statusc, TeamComp, Teamc, TimedComp, TimedKillComp,
+    TimedKillc, Timedc, TimerComp, Timerc, VelComp, Velc,
 };
+pub use effect::Effect;
 pub use entity_group::EntityGroup;
 pub use entity_group::{check_next_id, next_id};
+pub use groups::Groups;
+pub use unit::Unit;

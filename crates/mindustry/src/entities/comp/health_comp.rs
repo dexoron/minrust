@@ -19,6 +19,11 @@ pub trait Healthc: Entityc {
     fn dead(&self) -> bool;
     fn set_dead(&mut self, dead: bool);
 
+    /// Components such as `ShieldComp` may consume damage before health.
+    fn absorb_damage(&mut self, amount: f32) -> f32 {
+        amount
+    }
+
     /// Implemented by other components.
     fn killed(&mut self) {}
 
@@ -57,7 +62,8 @@ pub trait Healthc: Entityc {
 
     /// Damage and pierce armor.
     fn damage_pierce(&mut self, amount: f32) {
-        self.damage(amount);
+        let remaining = self.absorb_damage(amount);
+        self.damage_after_absorption(remaining);
     }
 
     fn damage_pierce_effect(&mut self, amount: f32, _with_effect: bool) {
@@ -74,6 +80,11 @@ pub trait Healthc: Entityc {
     }
 
     fn damage(&mut self, amount: f32) {
+        let remaining = self.absorb_damage(amount);
+        self.damage_after_absorption(remaining);
+    }
+
+    fn damage_after_absorption(&mut self, amount: f32) {
         if self.health().is_nan() {
             self.set_health(0.0);
         }
@@ -130,7 +141,12 @@ pub struct HealthComp {
 
 impl HealthComp {
     pub fn new() -> Self {
-        HealthComp { health: 0.0, hit_time: 0.0, max_health: 1.0, dead: false }
+        HealthComp {
+            health: 0.0,
+            hit_time: 0.0,
+            max_health: 1.0,
+            dead: false,
+        }
     }
 }
 
