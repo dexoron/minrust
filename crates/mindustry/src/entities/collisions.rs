@@ -665,7 +665,11 @@ mod tile_predicate_tests {
 
     fn world() -> World {
         let mut loader = ContentLoader::new();
-        let blocks = Blocks::load(&mut loader);
+        let items = crate::content::items::Items::load(&mut loader);
+        let status =
+            crate::content::status_effects::StatusEffects::load(&mut loader);
+        let liquids = crate::content::liquids::Liquids::load(&mut loader, &status);
+        let blocks = Blocks::load(&mut loader, &items, &liquids);
         World::new(4, 4, blocks.air_floor())
     }
 

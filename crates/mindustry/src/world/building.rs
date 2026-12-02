@@ -69,6 +69,8 @@ pub struct Building {
     pub last_damage_time: f32,
     pub time_scale: f32,
     pub time_scale_duration: f32,
+    /// Power generator production efficiency (`GeneratorBuild.productionEfficiency`).
+    pub production_efficiency: f32,
 
     pub items: Option<ItemModule>,
     pub liquids: Option<LiquidModule>,
@@ -145,6 +147,9 @@ impl Building {
             last_damage_time: -RECENT_DAMAGE_TIME,
             time_scale: 1.0,
             time_scale_duration: 0.0,
+            // Non-updating producers (nodes, sources, sandbox) run at full
+            // efficiency; generators ramp up from zero in `updateTile`.
+            production_efficiency: 1.0,
             items,
             liquids,
             power: None,
@@ -215,9 +220,61 @@ impl Building {
         self.efficiency * self.delta()
     }
 
-    /// `BuildingComp.shouldConsume()`.
+    /// `BuildingComp.shouldConsume()` — block overrides that only need the
+    /// building's own state are dispatched here.
     pub fn should_consume(&self) -> bool {
-        self.enabled
+        match &self.data {
+            crate::world::blocks::data::BuildData::GenericCrafter(_) => {
+                if let Some(outputs) = &self.block.output_items {
+                    if let Some(items) = &self.items {
+                        for output in outputs {
+                            if items.get(&output.item) + output.amount > self.block.item_capacity {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                if let Some(output_liquids) = &self.block.output_liquids {
+                    if !self.block.ignore_liquid_fullness {
+                        if let Some(liquids) = &self.liquids {
+                            let mut all_full = true;
+                            for output in output_liquids {
+                                if liquids.get(&output.liquid) >= self.block.liquid_capacity - 0.001 {
+                                    if !self.block.dump_extra_liquid {
+                                        return false;
+                                    }
+                                } else {
+                                    all_full = false;
+                                }
+                            }
+                            if all_full {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                self.enabled
+            }
+            crate::world::blocks::data::BuildData::Drill(data) => {
+                let total = self.items.as_ref().map(|i| i.total()).unwrap_or(0);
+                total < self.block.item_capacity && self.enabled && data.dominant_item.is_some()
+            }
+            crate::world::blocks::data::BuildData::Pump(data) => {
+                let Some(drop) = &data.liquid_drop else {
+                    return false;
+                };
+                let current = self.liquids.as_ref().map(|l| l.get(drop)).unwrap_or(0.0);
+                current < self.block.liquid_capacity - 0.01 && self.enabled
+            }
+            crate::world::blocks::data::BuildData::SolidPump(_) => {
+                let Some(result) = &self.block.pump_result else {
+                    return false;
+                };
+                let current = self.liquids.as_ref().map(|l| l.get(result)).unwrap_or(0.0);
+                current < self.block.liquid_capacity - 0.01
+            }
+            _ => self.enabled,
+        }
     }
 
     /// `BuildingComp.productionValid()`.
@@ -227,19 +284,25 @@ impl Building {
 
     /// `BuildingComp.consumeTriggerValid()`.
     pub fn consume_trigger_valid(&self) -> bool {
-        false
+        matches!(
+            &self.data,
+            crate::world::blocks::data::BuildData::ConsumeGenerator(d) if d.generate_time > 0.0
+        )
     }
 
     /// `BuildingComp.getPowerProduction()`.
     ///
     /// `PowerGenerator.getPowerProduction()` is
-    /// `enabled ? powerProduction * productionEfficiency : 0`; the production
-    /// efficiency field is not ported yet, so it defaults to 1.
+    /// `enabled ? powerProduction * productionEfficiency : 0`; sandbox
+    /// `PowerSource` ignores the efficiency and returns `powerProduction`.
     pub fn get_power_production(&self) -> f32 {
-        if self.enabled {
+        if !self.enabled {
+            return 0.0;
+        }
+        if self.block.is_power_source {
             self.block.power_production
         } else {
-            0.0
+            self.block.power_production * self.production_efficiency
         }
     }
 
@@ -251,6 +314,11 @@ impl Building {
     /// `BuildingComp.checkSolid()`.
     pub fn check_solid(&self) -> bool {
         false
+    }
+
+    /// `BuildingComp.canUnload()`.
+    pub fn can_unload(&self) -> bool {
+        self.block.unloadable
     }
 
     /// `BuildingComp.allowUpdate()` — the rules/env checks are not ported.
@@ -348,6 +416,15 @@ impl Building {
 
     /// `BuildingComp.updateTile()` — base no-op.
     pub fn update_tile(&mut self) {}
+
+    /// `BuildingComp.consume()` — triggers every consumer (power is a no-op,
+    /// items/liquids are removed).
+    pub fn consume(&mut self) {
+        let consumers = self.block.consumers.clone();
+        for cons in consumers {
+            cons.trigger(self);
+        }
+    }
 
     /// `BuildingComp.update()`.
     pub fn update_building(&mut self) {

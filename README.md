@@ -58,11 +58,14 @@ assets/        temporary game assets (from Mindustry, GPL-3) — to be replaced
 
 ### Phase status
 
-Phase 0 (Arc foundation) and Phase 1 (content type system) are complete:
-`ctype`, all `type` classes (`Item`, `Liquid`/`CellLiquid`, `ItemStack`,
-`LiquidStack`, `Category`, `StatusEffect`, `UnitType`, `BulletType`),
-`world::Block`/`Floor` and the `Effect`/`Fx` placeholders are ported and
-registered through `ContentLoader`. See `ROADMAP.md` for the current phase.
+Phase 0 (Arc foundation), Phase 1 (content type system) and the Phase 2 world
+simulation core are complete: `ctype`, all `type` classes (`Item`,
+`Liquid`/`CellLiquid`, `ItemStack`, `LiquidStack`, `Category`, `StatusEffect`,
+`UnitType`, `BulletType`), `world::Block`/`Floor`, the tile/building world with
+proximity and power graphs, and a broad set of block families (distribution,
+production, power, storage, liquid, walls, sandbox) are ported and registered
+through `ContentLoader`. See `ROADMAP.md` for the remaining block backlog and
+the next phase.
 
 ## Building
 

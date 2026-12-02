@@ -131,6 +131,8 @@ pub struct Block {
     pub outputs_power: bool,
     /// Whether this block can conduct power without being a consumer/producer.
     pub conductive_power: bool,
+    /// Whether this block can be connected to a power node (`Block.connectedPower`).
+    pub connected_power: bool,
     /// Whether this block blocks power connections (`Block.insulated`).
     pub insulated: bool,
     /// Whether this block has any (ported) consumers (`Block.hasConsumers`).
@@ -141,8 +143,75 @@ pub struct Block {
     pub no_update_disabled: bool,
     /// Power produced per tick at full efficiency (`PowerGenerator.powerProduction`).
     pub power_production: f32,
+    /// Whether this block is a `PowerNode` (auto-links to nearby power blocks).
+    pub is_power_node: bool,
+    /// Maximum power-node link range in tiles (`PowerNode.laserRange`).
+    pub laser_range: f32,
+    /// Maximum number of links a power node can have (`PowerNode.maxNodes`).
+    pub max_nodes: i32,
+    /// Whether this power node links automatically on placement (`PowerNode.autolink`).
+    pub autolink: bool,
+    /// Whether this node can only link to blocks of the same type.
+    pub same_block_connection: bool,
+    /// Whether this block is a `PowerDiode` (transfers between two graphs).
+    pub is_diode: bool,
+    /// Whether this block is a sandbox `PowerSource` (produces at full efficiency).
+    pub is_power_source: bool,
+
+    // --- production ---
+    /// Craft time in ticks (`GenericCrafter.craftTime`).
+    pub craft_time: f32,
+    /// Items produced by a crafter (`GenericCrafter.outputItems`).
+    pub output_items: Option<Vec<ItemStack>>,
+    /// Liquids produced by a crafter (`GenericCrafter.outputLiquids`).
+    pub output_liquids: Option<Vec<LiquidStack>>,
+    /// Liquid output directions, relative to block rotation (`-1` = any).
+    pub liquid_output_directions: Vec<i32>,
+    /// Whether a crafter dumps excess liquid (`GenericCrafter.dumpExtraLiquid`).
+    pub dump_extra_liquid: bool,
+    /// Whether a crafter ignores liquid fullness (`ignoreLiquidFullness`).
+    pub ignore_liquid_fullness: bool,
+    /// Warmup approach speed (`GenericCrafter.warmupSpeed`).
+    pub warmup_speed: f32,
+    /// Base time to drill one ore, in ticks (`Drill.drillTime`).
+    pub drill_time: f32,
+    /// Hardness multiplier for drill time (`Drill.hardnessDrillMultiplier`).
+    pub hardness_drill_multiplier: f32,
+    /// Maximum ore tier this drill can mine (`Drill.tier`).
+    pub tier: i32,
+    /// Drill speed boost from liquid (`Drill.liquidBoostIntensity`).
+    pub liquid_boost_intensity: f32,
+    /// Item a drill cannot mine (`Drill.blockedItem`).
+    pub blocked_item: Option<Arc<Item>>,
+    /// Per-item drill-time multipliers (`Drill.drillMultipliers`).
+    pub drill_multipliers: Vec<(Arc<Item>, f32)>,
+    /// Liquid produced per tile per tick (`Pump.pumpAmount`).
+    pub pump_amount: f32,
+    /// Interval between item consumptions for pumps (`Pump.consumeTime`).
+    pub consume_time: f32,
+    /// Efficiency a `SolidPump` gets per solid tile (`SolidPump.baseEfficiency`).
+    pub base_efficiency: f32,
+    /// Liquid a `SolidPump` produces (`SolidPump.result`).
+    pub pump_result: Option<Arc<Liquid>>,
+
+    // --- generators ---
+    /// Ticks a single item produces power for (`ConsumeGenerator.itemDuration`).
+    pub item_duration: f32,
+    /// Liquid output of a generator (`ConsumeGenerator.outputLiquid`).
+    pub output_liquid: Option<LiquidStack>,
+    /// Whether a generator explodes when its liquid output is full.
+    pub explode_on_full: bool,
+    /// Reactor/impact heat capacity (`NuclearReactor.heatCapacity`).
+    pub heat_capacity: f32,
+    /// Power produced by an impact reactor at full throttle (`ImpactReactor.powerProduction`).
+    pub impact_power: f32,
+
     /// Block-specific speed (`Router.speed`, `Junction.speed`, ...).
     pub speed: f32,
+    /// Items per second produced by a sandbox `ItemSource`.
+    pub items_per_second: i32,
+    /// Whether a conduit leaks into empty tiles (`Conduit.leaks`).
+    pub leaks: bool,
     /// Whether this is an overflow gate (`OverflowGate`).
     pub overflow_gate: bool,
     /// Inverts the behavior of sorters/overflow gates (`invert`).
@@ -162,6 +231,8 @@ pub struct Block {
     pub outputs_liquid: bool,
     /// Item this block drops (drills).
     pub item_drop: Option<Arc<crate::r#type::Item>>,
+    /// Fuel item consumed by reactors (`NuclearReactor.fuelItem`).
+    pub fuel_item: Option<Arc<crate::r#type::Item>>,
     /// Liquid used for lighting.
     pub light_liquid: Option<Arc<Liquid>>,
 
@@ -247,12 +318,46 @@ impl Block {
             can_overdrive: true,
             outputs_power: false,
             conductive_power: false,
+            connected_power: true,
             insulated: false,
             has_consumers: false,
             cons_power: None,
             no_update_disabled: false,
             power_production: 0.0,
+            is_power_node: false,
+            laser_range: 6.0,
+            max_nodes: 3,
+            autolink: true,
+            same_block_connection: false,
+            is_diode: false,
+            is_power_source: false,
+
+            craft_time: 80.0,
+            output_items: None,
+            output_liquids: None,
+            liquid_output_directions: vec![-1],
+            dump_extra_liquid: true,
+            ignore_liquid_fullness: false,
+            warmup_speed: 0.019,
+            drill_time: 300.0,
+            hardness_drill_multiplier: 50.0,
+            tier: 0,
+            liquid_boost_intensity: 1.6,
+            blocked_item: None,
+            drill_multipliers: Vec::new(),
+            pump_amount: 0.2,
+            consume_time: 300.0,
+            base_efficiency: 1.0,
+            pump_result: None,
+
+            item_duration: 120.0,
+            output_liquid: None,
+            explode_on_full: false,
+            heat_capacity: 0.0,
+            impact_power: 0.0,
             speed: 0.0,
+            items_per_second: 100,
+            leaks: true,
             overflow_gate: false,
             invert: false,
             buffer_capacity: 0,
@@ -262,6 +367,7 @@ impl Block {
             liquid_pressure: 1.0,
             outputs_liquid: false,
             item_drop: None,
+            fuel_item: None,
             light_liquid: None,
 
             requirements: Vec::new(),
@@ -595,6 +701,9 @@ pub struct Floor {
     pub ore_scale: f32,
     /// Ore generation threshold (`Floor.oreThreshold`).
     pub ore_threshold: f32,
+    /// Heat attribute used by thermal generators (`Attribute.heat`). The full
+    /// attribute map is not ported yet; this is the only attribute needed so far.
+    pub heat: f32,
 }
 
 impl Floor {
@@ -632,6 +741,7 @@ impl Floor {
             ore_default: false,
             ore_scale: 24.0,
             ore_threshold: 0.828,
+            heat: 0.0,
         }
     }
 

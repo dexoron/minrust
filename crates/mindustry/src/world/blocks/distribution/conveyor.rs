@@ -414,8 +414,11 @@ mod tests {
 
     fn world() -> (World, Arc<Item>) {
         let mut loader = ContentLoader::new();
-        let blocks = crate::content::blocks::Blocks::load(&mut loader);
         let items = Items::load(&mut loader);
+        let status = crate::content::status_effects::StatusEffects::load(&mut loader);
+        let liquids = crate::content::liquids::Liquids::load(&mut loader, &status);
+        let blocks =
+            crate::content::blocks::Blocks::load(&mut loader, &items, &liquids);
         let mut w = World::new(6, 6, blocks.air_floor());
         w.set_catalogs(
             Arc::new(vec![items.copper.clone(), items.lead.clone()]),

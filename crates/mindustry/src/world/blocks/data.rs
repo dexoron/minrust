@@ -7,6 +7,13 @@
 use super::distribution::{
     ConveyorData, JunctionData, OverflowGateData, RouterData, SorterData,
 };
+use super::liquid::ConduitData;
+use super::power::{
+    ConsumeGeneratorData, ImpactReactorData, NuclearReactorData, ThermalGeneratorData,
+};
+use super::production::{DrillData, GenericCrafterData, PumpData, SolidPumpData};
+use super::sandbox::ItemSourceData;
+use super::storage::UnloaderData;
 use crate::world::Block;
 
 /// Block-specific building state (`Building` subclass fields).
@@ -20,6 +27,40 @@ pub enum BuildData {
     Sorter(SorterData),
     OverflowGate(OverflowGateData),
     Junction(JunctionData),
+
+    // --- production ---
+    GenericCrafter(GenericCrafterData),
+    Drill(DrillData),
+    Pump(PumpData),
+    SolidPump(SolidPumpData),
+
+    // --- power ---
+    /// `SolarGeneratorBuild` (`SolarGenerator` keeps no extra state).
+    SolarGenerator,
+    ThermalGenerator(ThermalGeneratorData),
+    ConsumeGenerator(ConsumeGeneratorData),
+    NuclearReactor(NuclearReactorData),
+    ImpactReactor(ImpactReactorData),
+
+    // --- storage ---
+    /// `StorageBlock`/`CoreBlock` (no extra state; only acceptItem differs).
+    StorageBlock,
+    Unloader(UnloaderData),
+
+    // --- liquid ---
+    Conduit(ConduitData),
+    /// `LiquidRouterBuild` (no extra state).
+    LiquidRouter,
+    /// `LiquidJunctionBuild` (no extra state).
+    LiquidJunction,
+
+    // --- sandbox ---
+    ItemSource(ItemSourceData),
+    /// `ItemVoidBuild` (no extra state).
+    ItemVoid,
+    LiquidSource(super::liquid::LiquidSourceData),
+    /// `LiquidVoidBuild` (no extra state).
+    LiquidVoid,
 }
 
 /// The default [`Block::data_factory`](crate::world::Block) value.

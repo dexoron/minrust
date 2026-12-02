@@ -219,6 +219,7 @@ impl World {
             if output_dir != -1 && (output_dir + rotation) % 4 != relative {
                 continue;
             }
+            let other_id = self.building_liquid_destination(other_id, id, liquid);
 
             let item_amount = self
                 .building(id)
@@ -273,6 +274,7 @@ impl World {
 
     /// `BuildingComp.moveLiquid(Building, Liquid)`.
     pub fn move_liquid(&mut self, id: BuildId, next: BuildId, liquid: &Arc<Liquid>) -> f32 {
+        let next = self.building_liquid_destination(next, id, liquid);
         if next == id {
             return 0.0;
         }
@@ -344,10 +346,11 @@ mod tests {
 
     fn world() -> World {
         let mut loader = ContentLoader::new();
-        let blocks = crate::content::blocks::Blocks::load(&mut loader);
         let items = Items::load(&mut loader);
         let status = StatusEffects::load(&mut loader);
         let liquids = Liquids::load(&mut loader, &status);
+        let blocks =
+            crate::content::blocks::Blocks::load(&mut loader, &items, &liquids);
         let mut w = World::new(6, 6, blocks.air_floor());
         w.set_catalogs(
             Arc::new(vec![items.copper.clone(), items.lead.clone()]),

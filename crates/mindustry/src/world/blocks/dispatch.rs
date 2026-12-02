@@ -22,6 +22,25 @@ enum Kind {
     Conveyor,
     Sorter,
     OverflowGate,
+    GenericCrafter,
+    Drill,
+    Pump,
+    SolidPump,
+    SolarGenerator,
+    ThermalGenerator,
+    ConsumeGenerator,
+    NuclearReactor,
+    ImpactReactor,
+    Diode,
+    StorageBlock,
+    Unloader,
+    Conduit,
+    LiquidRouter,
+    LiquidJunction,
+    ItemSource,
+    ItemVoid,
+    LiquidSource,
+    LiquidVoid,
 }
 
 impl World {
@@ -32,7 +51,31 @@ impl World {
             BuildData::Conveyor(_) => Kind::Conveyor,
             BuildData::Sorter(_) => Kind::Sorter,
             BuildData::OverflowGate(_) => Kind::OverflowGate,
-            _ => Kind::Base,
+            BuildData::GenericCrafter(_) => Kind::GenericCrafter,
+            BuildData::Drill(_) => Kind::Drill,
+            BuildData::Pump(_) => Kind::Pump,
+            BuildData::SolidPump(_) => Kind::SolidPump,
+            BuildData::SolarGenerator => Kind::SolarGenerator,
+            BuildData::ThermalGenerator(_) => Kind::ThermalGenerator,
+            BuildData::ConsumeGenerator(_) => Kind::ConsumeGenerator,
+            BuildData::NuclearReactor(_) => Kind::NuclearReactor,
+            BuildData::ImpactReactor(_) => Kind::ImpactReactor,
+            BuildData::StorageBlock => Kind::StorageBlock,
+            BuildData::Unloader(_) => Kind::Unloader,
+            BuildData::Conduit(_) => Kind::Conduit,
+            BuildData::LiquidRouter => Kind::LiquidRouter,
+            BuildData::LiquidJunction => Kind::LiquidJunction,
+            BuildData::ItemSource(_) => Kind::ItemSource,
+            BuildData::ItemVoid => Kind::ItemVoid,
+            BuildData::LiquidSource(_) => Kind::LiquidSource,
+            BuildData::LiquidVoid => Kind::LiquidVoid,
+            BuildData::None => {
+                if b.block.is_diode {
+                    Kind::Diode
+                } else {
+                    Kind::Base
+                }
+            }
         })
     }
 
@@ -66,6 +109,16 @@ impl World {
             Some(Kind::Conveyor) => self.conveyor_accept(target, source, item),
             Some(Kind::Sorter) => self.sorter_accept(target, source, item),
             Some(Kind::OverflowGate) => self.overflow_accept(target, source, item),
+            Some(Kind::StorageBlock) => {
+                let t = self.building(target).unwrap();
+                match &t.items {
+                    Some(items) => items.get(item) < t.get_maximum_accepted(item),
+                    None => false,
+                }
+            }
+            Some(Kind::ItemVoid) => {
+                self.building(target).map(|b| b.enabled).unwrap_or(false)
+            }
             Some(Kind::Base) => {
                 let t = self.building(target).unwrap();
                 match self.building(source) {
@@ -73,7 +126,7 @@ impl World {
                     None => t.accept_item(t, item),
                 }
             }
-            None => false,
+            _ => false,
         }
     }
 
@@ -85,14 +138,14 @@ impl World {
             Some(Kind::Conveyor) => self.conveyor_handle(target, source, item),
             Some(Kind::Sorter) => self.sorter_handle(target, source, item),
             Some(Kind::OverflowGate) => self.overflow_handle(target, source, item),
-            Some(Kind::Base) => {
+            Some(Kind::Base) | Some(Kind::StorageBlock) => {
                 if let Some(b) = self.building_mut(target) {
                     if let Some(items) = &mut b.items {
                         items.add(item, 1);
                     }
                 }
             }
-            None => {}
+            _ => {}
         }
     }
 
@@ -101,11 +154,10 @@ impl World {
         match self.data_kind(target) {
             Some(Kind::Router) => self.router_remove_stack(target, item, amount),
             Some(Kind::Conveyor) => self.conveyor_remove_stack(target, item, amount),
-            Some(_) => self
+            _ => self
                 .building_mut(target)
                 .map(|b| b.remove_stack(item, amount))
                 .unwrap_or(0),
-            None => 0,
         }
     }
 
@@ -116,10 +168,17 @@ impl World {
         source: BuildId,
         liquid: &Arc<Liquid>,
     ) -> bool {
-        match (self.building(target), self.building(source)) {
-            (Some(t), Some(s)) => t.accept_liquid(s, liquid),
-            (Some(t), None) => t.accept_liquid(t, liquid),
-            _ => false,
+        match self.data_kind(target) {
+            Some(Kind::Conduit) => self.conduit_accept_liquid(target, source, liquid),
+            Some(Kind::LiquidRouter) => self.router_accept_liquid(target, liquid),
+            Some(Kind::LiquidVoid) => {
+                self.building(target).map(|b| b.enabled).unwrap_or(false)
+            }
+            _ => match (self.building(target), self.building(source)) {
+                (Some(t), Some(s)) => t.accept_liquid(s, liquid),
+                (Some(t), None) => t.accept_liquid(t, liquid),
+                _ => false,
+            },
         }
     }
 
@@ -131,25 +190,66 @@ impl World {
         liquid: &Arc<Liquid>,
         amount: f32,
     ) {
-        if let Some(b) = self.building_mut(target) {
-            if let Some(liquids) = &mut b.liquids {
-                liquids.add(liquid, amount);
+        match self.data_kind(target) {
+            Some(Kind::LiquidVoid) => {
+                if let Some(b) = self.building_mut(target) {
+                    if let Some(liquids) = &mut b.liquids {
+                        liquids.handle_flow(liquid, amount);
+                    }
+                }
+            }
+            _ => {
+                if let Some(b) = self.building_mut(target) {
+                    if let Some(liquids) = &mut b.liquids {
+                        liquids.add(liquid, amount);
+                    }
+                }
             }
         }
     }
 
-    /// `BuildingComp.onProximityUpdate()` dispatch (conveyor `next` links).
+    /// Dispatches `Building.getLiquidDestination(Building, Liquid)`.
+    pub fn building_liquid_destination(
+        &self,
+        target: BuildId,
+        from: BuildId,
+        liquid: &Arc<Liquid>,
+    ) -> BuildId {
+        if matches!(self.data_kind(target), Some(Kind::LiquidJunction)) {
+            self.junction_destination(target, from, liquid)
+        } else {
+            self.building(target)
+                .map(|b| b.get_liquid_destination(b, liquid))
+                .unwrap_or(target)
+        }
+    }
+
+    /// `BuildingComp.onProximityUpdate()` dispatch (conveyor `next` links,
+    /// drill ore counting, pump tile scanning, thermal heat sums).
     pub fn building_on_proximity_update(&mut self, id: BuildId) {
         match self.data_kind(id) {
             Some(Kind::Conveyor) => self.conveyor_on_proximity_update(id),
+            Some(Kind::Drill) => self.drill_on_proximity_update(id),
+            Some(Kind::Pump) | Some(Kind::SolidPump) => self.pump_on_proximity_update(id),
+            Some(Kind::ThermalGenerator) => self.thermal_generator_on_proximity_update(id),
             _ => {}
+        }
+    }
+
+    /// `BuildingComp.placed()` dispatch (power-node auto-linking).
+    pub fn building_placed(&mut self, id: BuildId) {
+        if let Some(b) = self.building(id) {
+            if b.block.is_power_node {
+                self.node_autolink(id);
+            }
         }
     }
 
     /// Updates every building with `block.update`.
     ///
     /// Java's `Groups.build` iterates updating entities; this is the headless
-    /// equivalent, dispatching per-block logic first.
+    /// equivalent, dispatching per-block logic first. Power graphs are updated
+    /// afterwards, mirroring the `PowerGraphUpdater` entities.
     pub fn update_buildings(&mut self) {
         let ids: Vec<BuildId> = self
             .each_building()
@@ -174,8 +274,25 @@ impl World {
                 Some(Kind::Router) => self.update_router(id),
                 Some(Kind::Junction) => self.update_junction(id),
                 Some(Kind::Conveyor) => self.update_conveyor(id),
+                Some(Kind::GenericCrafter) => self.update_generic_crafter(id),
+                Some(Kind::Drill) => self.update_drill(id),
+                Some(Kind::Pump) => self.update_pump(id),
+                Some(Kind::SolidPump) => self.update_solid_pump(id),
+                Some(Kind::SolarGenerator) => self.update_solar_generator(id),
+                Some(Kind::ThermalGenerator) => self.update_thermal_generator(id),
+                Some(Kind::ConsumeGenerator) => self.update_consume_generator(id),
+                Some(Kind::NuclearReactor) => self.update_nuclear_reactor(id),
+                Some(Kind::ImpactReactor) => self.update_impact_reactor(id),
+                Some(Kind::Diode) => self.update_diode(id),
+                Some(Kind::Unloader) => self.update_unloader(id),
+                Some(Kind::Conduit) => self.update_conduit(id),
+                Some(Kind::LiquidRouter) => self.update_liquid_router(id),
+                Some(Kind::ItemSource) => self.update_item_source(id),
+                Some(Kind::LiquidSource) => self.update_liquid_source(id),
                 _ => {}
             }
         }
+
+        self.update_power_graphs();
     }
 }

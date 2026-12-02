@@ -159,6 +159,35 @@ is named `hit_impulse` to avoid clashing with `Physicsc::impulse`.
   `World::update_buildings()` calls `Building::update_building()` (consumption +
   timers) before the per-block `updateTile` equivalent, mirroring
   `BuildingComp.update()`.
+- `content::Blocks::load(loader, &items, &liquids)` registers `air` first and
+  then the ported blocks in Java declaration order. Items/status/liquids must be
+  loaded **before** blocks (content ids are per-type, so this does not affect
+  block ids). New blocks go into the correct Java position; never append them
+  at the end. `Blocks::get(name)` looks a block up in the registry.
+- Per-block building state lives in `world::blocks::data::BuildData`; Java
+  virtual overrides are dispatched in `world/blocks/dispatch.rs`
+  (`building_accept_item`, `building_handle_item`, `building_remove_stack`,
+  `building_accept_liquid`, `building_handle_liquid`,
+  `building_liquid_destination`, `building_on_proximity_update`,
+  `building_placed`, and the `update_buildings` loop). Do not call
+  `Building::accept_item` directly when the block may override it.
+- `Building::should_consume()` / `consume_trigger_valid()` dispatch on
+  `BuildData` in `building.rs` because they only need the building's own state.
+- Block families live in `world/blocks/{distribution,production,power,storage,
+  liquid,defense,sandbox}`. Constructors (`conveyor`, `generic_crafter`,
+  `power_node`, ...) return a configured `Block`; registration configures
+  health/capacity/consumers and calls `init_block`.
+- Timer slots: `Block::init_block` assigns `timer_dump = timers; timers += 1`.
+  A block that needs a second interval (conduit flow, reactor fuel) sets
+  `timers = 1` **before** `init_block`, leaving slot 0 free and `timer_dump`
+  in slot 1. Intervals are per-`Building` (`timer.timer`).
+- Generators use `Building::production_efficiency` (default 1.0, ramped from 0
+  by `updateTile`); `get_power_production()` returns
+  `enabled ? power_production * production_efficiency : 0`, except sandbox
+  `PowerSource` (`is_power_source`) which ignores the efficiency.
+- Power nodes link through `PowerModule.links` (packed tile positions) and
+  `World::node_autolink` runs from `building_placed`. `Floor.heat` is the only
+  ported attribute (`Attribute.heat` stub); the full attribute map is TODO.
   Flags (`optional`/`booster`/`update`) live in `ConsumeBase`; `multiplier` is a
   `fn(&Building) -> f32` so consumers stay `Send + Sync`.
 - Per-block building state (`Java` inner-class fields) lives in

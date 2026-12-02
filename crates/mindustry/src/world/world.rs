@@ -399,7 +399,7 @@ impl World {
 
     /// Buildings sharing an edge with `id` (same team), including duplicates
     /// removed, in `Edges` order.
-    fn edge_buildings(&self, id: BuildId) -> Vec<BuildId> {
+    pub(crate) fn edge_buildings(&self, id: BuildId) -> Vec<BuildId> {
         let Some(b) = self.building(id) else {
             return Vec::new();
         };
@@ -668,6 +668,9 @@ impl World {
         self.changed(x, y);
         self.tiles.getn_mut(x, y).changing = false;
         block.block_changed(self.tiles.getn(x, y));
+        if let Some(id) = self.tiles.getn(x, y).build {
+            self.building_placed(id);
+        }
     }
 
     /// `Tile.preChanged()` — removes the old building's proximity/power state

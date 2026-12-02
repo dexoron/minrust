@@ -32,24 +32,54 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       (23), all registered via `ContentLoader`
 - [x] `Liquid.effect`/`particle_effect`/`vapor_effect`/`can_stay_on`/`react` wired
 
-## Phase 2 — World
+## Phase 2 — World — **DONE (simulation core)**
 - [x] `world::Tile`, `world::Tiles`, `world::World` (tiles, floor/overlay data,
       block placement incl. multiblock proxies, `preChanged`/`changeBuild`,
       building arena, proximity, darkness, raycasts, map load/resize,
       `Blocks.air`) — rendering/indexer/events are TODO
 - [x] `world::Block` + `world::Floor` (data + `init_block` defaults)
-- [~] `world::Building` (create/remove, health/team/rotation, modules,
-      proximity, base handlers; sleeping/UI/payloads/logic pending)
-- [~] `world::Edges` (edges + inside edges + facing edge; pixel polygons for
+- [x] `world::Building` (create/remove/destroy, health/team/rotation, item /
+      liquid / power modules, proximity, production efficiency, base handlers,
+      `consume`, `canUnload`, placement hooks) — sleeping/UI/payloads/logic are
+      TODO (not needed for headless simulation)
+- [x] `world::Edges` (edges + inside edges + facing edge; pixel polygons for
       the renderer pending)
-- [~] `world::blocks::power::PowerGraph` (producers/consumers/batteries,
-      distribution, merging/reflow; updater entity pending)
-- [~] Blocks: distribution (`Conveyor`, `Router`, `Junction`, `Sorter`,
-      `OverflowGate`), ... porting in progress
+- [x] `world::blocks::power::PowerGraph` (producers/consumers/batteries,
+      distribution, merging/reflow, battery charge/discharge, `transferPower`,
+      headless `World::update_power_graphs` replacing the updater entity)
 - [x] `world::consumers`: `Consume` base + power/items/item-filter/liquid(s)
 - [x] `world::DirectionalItemBuffer` / `world::ItemBuffer`
-- [~] `world.modules`: `BlockModule`, `ItemModule` (counts, stack helpers,
-      flow statistics) done; `LiquidModule`/`PowerModule`/... pending
+- [x] `world.modules`: `BlockModule`, `ItemModule`, `LiquidModule`,
+      `PowerModule`
+- [x] Virtual dispatch for block overrides (`BuildData` + `dispatch.rs`):
+      accept/handle/removeStack, accept/handle liquid, `getLiquidDestination`,
+      proximity/placement hooks, per-block `updateTile`
+
+### Ported block families
+- [x] Distribution: `Conveyor`, `Router`, `Junction`, `Sorter`,
+      `OverflowGate`, `Unloader`
+- [x] Production: `GenericCrafter`, `Drill`, `Pump`, `SolidPump`
+- [x] Power: `PowerGenerator`, `SolarGenerator`, `ThermalGenerator`,
+      `ConsumeGenerator`, `NuclearReactor`, `ImpactReactor`, `Battery`,
+      `PowerNode` (autolink/link/unlink), `PowerDiode`, `PowerSource`,
+      `PowerVoid`
+- [x] Storage: `StorageBlock`, `CoreBlock` (minimal), `Unloader`
+- [x] Liquid: `LiquidBlock`, `Conduit`, `LiquidRouter`, `LiquidJunction`
+- [x] Defense: `Wall`
+- [x] Sandbox: `ItemSource`, `ItemVoid`, `LiquidSource`, `LiquidVoid`
+      (plus `PowerSource`/`PowerVoid`)
+- [x] `content::Blocks` registers `air` + the ported blocks in Java
+      declaration order (`Blocks::load(loader, &items, &liquids)`)
+
+### Block content backlog (not simulation-core; depends on Phase 3/4)
+- [ ] Remaining distribution: item/liquid bridges, `Duct` family,
+      `StackConveyor`/`StackRouter`, `MassDriver`
+- [ ] Turrets (`Turret`/`ItemTurret`/`PowerTurret`/`LiquidTurret`, ...) —
+      needs unit targeting + full ammo/bullet visuals
+- [ ] Unit blocks (`UnitFactory`, `Reconstructor`, `UnitAssembler`, ...) —
+      needs `UnitType` spawning
+- [ ] Payload and logic blocks
+- [ ] Remaining crafters/drills/heat blocks beyond the ported subset
 
 ## Phase 3 — Entities (Arc ECS mirror)
 - [x] Base `Entityc` trait, `EntityComp`, `EntityGroup` (+ `next_id`/`check_next_id`)
@@ -74,7 +104,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       palettes) and global `teams()`/`team(id)` accessors
 - [ ] Remaining components (`entities::comp`, 49 total): `Unitc`,
       `Weaponsc`, `Shieldc`, `Builderc`, `Minerc`, ...
-- [ ] Remaining entities: `Building`, `Puddle`, `Fire`, ...
+- [ ] Remaining entities: `Puddle`, `Fire`, ...
 - [ ] Entity groups: `build`, `player`, ... and per-team `TeamData` trees
 - [ ] Bullet tile raycast / splash / frags / effects (`BulletType` visuals)
 - [ ] Entity IO (`read`/`write`)
