@@ -139,8 +139,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [~] `io`: `TypeIO` object protocol (null/int/long/float/double/string/content/
       bool/byte[]/bool[]/int[]/object[]/Vec2/Point2/Team/Unit); `TechNode`/
       `Building`/`LAccess`/`UnitCommand` tags reserved
-- [~] `io`: versioned headless `SaveIO`/`SaveVersion` container and tile-level
-      `MapIO`; `JsonIO` remains TODO
+- [~] `io`: versioned headless `SaveIO`/`SaveVersion` container, tile-level
+      `MapIO` and dependency-free `JsonIO` values/parser
 - [ ] `net`: packets, client/server
 
 ## Phase 6 — Assets & rendering
