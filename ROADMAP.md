@@ -88,6 +88,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       `TimedComp`/`Timedc`, `TimedKillComp`/`TimedKillc`, `DamageComp`/`Damagec`,
       `StatusComp`/`Statusc` (apply/stack/transitions/update, dynamic effects),
       `ShieldComp`/`Shieldc` (damage absorption and shield fade),
+      `Unitc` (shared elevation, targetability and unit-type queries),
       `ItemsComp`/`Itemsc`, `OwnerComp`/`Ownerc`, `HitboxComp`/`Hitboxc`,
       `PhysicsComp`/`Physicsc`
 - [x] `entities::EntityCollisions`: tile sweep (`move`/`moveDelta`/`overlapsTile`)

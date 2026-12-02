@@ -15,6 +15,7 @@ mod team_comp;
 mod timed_comp;
 mod timed_kill_comp;
 mod timer_comp;
+mod unit_comp;
 mod vel_comp;
 
 pub use damage_comp::{DamageComp, Damagec};
@@ -32,4 +33,5 @@ pub use team_comp::{TeamComp, Teamc};
 pub use timed_comp::{TimedComp, Timedc};
 pub use timed_kill_comp::{TimedKillComp, TimedKillc};
 pub use timer_comp::{TimerComp, Timerc};
+pub use unit_comp::Unitc;
 pub use vel_comp::{VelComp, Velc};

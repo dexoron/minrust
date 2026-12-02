@@ -23,7 +23,7 @@ pub use comp::{
     DamageComp, Damagec, EntityComp, Entityc, HealthComp, Healthc, HitboxComp, Hitboxc, ItemsComp,
     Itemsc, OwnerComp, Ownerc, PhysicsComp, Physicsc, PosComp, Posc, RotComp, Rotc, ShieldComp,
     Shieldc, StatusComp, StatusRefs, Statusc, TeamComp, Teamc, TimedComp, TimedKillComp,
-    TimedKillc, Timedc, TimerComp, Timerc, VelComp, Velc,
+    TimedKillc, Timedc, TimerComp, Timerc, Unitc, VelComp, Velc,
 };
 pub use effect::Effect;
 pub use entity_group::EntityGroup;

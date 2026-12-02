@@ -17,7 +17,7 @@ use arc::math::geom::Vec2;
 use crate::entities::comp::{
     EntityComp, Entityc, HealthComp, Healthc, HitboxComp, Hitboxc, ItemsComp, Itemsc, OwnerComp,
     Ownerc, PhysicsComp, Physicsc, PosComp, Posc, RotComp, Rotc, ShieldComp, Shieldc, StatusComp,
-    StatusRefs, Statusc, TeamComp, Teamc, VelComp, Velc,
+    StatusRefs, Statusc, TeamComp, Teamc, Unitc, VelComp, Velc,
 };
 use crate::game::Team;
 use crate::r#type::{StatusUnit, UnitType};
@@ -85,6 +85,16 @@ impl Unit {
     pub fn elevation(&self) -> f32 {
         self.elevation
     }
+
+    /// Shared unit query exposed as an inherent method to avoid ambiguity
+    /// between `Statusc` and `Unitc`, which are merged by Arc in Java.
+    pub fn is_grounded(&self) -> bool {
+        self.elevation < 0.001
+    }
+
+    pub fn is_flying(&self) -> bool {
+        self.elevation >= 0.09
+    }
 }
 
 impl Entityc for Unit {
@@ -130,6 +140,16 @@ impl Posc for Unit {
     fn set_xy(&mut self, x: f32, y: f32) {
         self.pos.x = x;
         self.pos.y = y;
+    }
+}
+
+impl Unitc for Unit {
+    fn unit_type(&self) -> &UnitType {
+        &self.unit_type
+    }
+
+    fn elevation(&self) -> f32 {
+        self.elevation
     }
 }
 
@@ -244,14 +264,7 @@ impl Hitboxc for Unit {
     }
     /// Java `Unit.checkTarget(air, ground)` (simplified: type flags only).
     fn collision_check_target(&self, air: bool, ground: bool) -> bool {
-        if !self.unit_type.targetable {
-            return false;
-        }
-        if self.unit_type.flying {
-            air
-        } else {
-            ground
-        }
+        Unitc::team_targetable(self) && Unitc::check_target(self, air, ground)
     }
     fn hit_impulse(&mut self, x: f32, y: f32) {
         Physicsc::impulse(self, x, y);
