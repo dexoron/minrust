@@ -16,6 +16,7 @@ use arc::math::geom::Rect;
 use super::bullet::Bullet;
 use super::entity_group::EntityGroup;
 use super::unit::Unit;
+use super::{Fire, Puddle};
 
 /// Entity groups, in the order `GroupDefs` declares them.
 pub struct Groups {
@@ -26,6 +27,8 @@ pub struct Groups {
     pub bullet: EntityGroup<Bullet>,
     /// Spatial group with id mapping in Java; mapping is unported here.
     pub unit: EntityGroup<Unit>,
+    pub puddle: EntityGroup<Puddle>,
+    pub fire: EntityGroup<Fire>,
 }
 
 impl Groups {
@@ -38,6 +41,8 @@ impl Groups {
             all: EntityGroup::new(),
             bullet: EntityGroup::new_spatial(bounds),
             unit: EntityGroup::new_spatial(bounds),
+            puddle: EntityGroup::new(),
+            fire: EntityGroup::new(),
         }
     }
 
@@ -52,12 +57,16 @@ impl Groups {
         self.all.clear();
         self.bullet.clear();
         self.unit.clear();
+        self.puddle.clear();
+        self.fire.clear();
     }
 
     /// Updates the groups flagged `update = true` in `GroupDefs`. In Java that
     /// is `all` and `build`; `unit` is updated explicitly by the game loop.
     pub fn update(&mut self) {
         self.all.update();
+        self.puddle.update();
+        self.fire.update();
     }
 
     /// Mirrors `Groups.bullet.updatePhysics()`.
@@ -165,6 +174,21 @@ mod tests {
     }
 
     #[test]
+    fn groups_update_puddles_and_fires() {
+        let (statuses, _) = setup();
+        let mut loader = ContentLoader::new();
+        let liquids = crate::content::liquids::Liquids::load(&mut loader, &statuses);
+        let mut groups = Groups::new(Rect::new(0.0, 0.0, 1000.0, 1000.0));
+        groups
+            .puddle
+            .add(Puddle::new(8.0, 8.0, liquids.water.clone(), 0.1));
+        groups.fire.add(Fire::new(8.0, 8.0, 1.0));
+        groups.update();
+        assert!(!groups.puddle.first().unwrap().is_added());
+        assert!(!groups.fire.first().unwrap().is_added());
+    }
+
+    #[test]
     fn spatial_group_tracks_last_positions() {
         let (s, team) = setup();
         let mut groups = Groups::new(Rect::new(0.0, 0.0, 1000.0, 1000.0));
@@ -184,12 +208,16 @@ mod tests {
 
         // Broad phase finds the unit near its new position.
         let mut ids = Vec::new();
-        groups.unit.query_tree(&Rect::new(130.0, 110.0, 20.0, 20.0), &mut ids);
+        groups
+            .unit
+            .query_tree(&Rect::new(130.0, 110.0, 20.0, 20.0), &mut ids);
         assert_eq!(ids.len(), 1);
         assert_eq!(ids[0], unit.id());
 
         let mut none = Vec::new();
-        groups.unit.query_tree(&Rect::new(900.0, 900.0, 10.0, 10.0), &mut none);
+        groups
+            .unit
+            .query_tree(&Rect::new(900.0, 900.0, 10.0, 10.0), &mut none);
         assert!(none.is_empty());
     }
 

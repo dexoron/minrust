@@ -81,7 +81,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [ ] Payload and logic blocks
 - [ ] Remaining crafters/drills/heat blocks beyond the ported subset
 
-## Phase 3 — Entities (Arc ECS mirror)
+## Phase 3 — Entities (Arc ECS mirror) — **DONE (headless simulation core)**
 - [x] Base `Entityc` trait, `EntityComp`, `EntityGroup` (+ `next_id`/`check_next_id`)
 - [x] Components: `PosComp`/`Posc`, `HealthComp`/`Healthc`, `RotComp`/`Rotc`,
       `VelComp`/`Velc`, `TeamComp`/`Teamc`, `TimerComp`/`Timerc`,
@@ -104,12 +104,20 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       other teams' unit trees)
 - [x] `game::Team` + `TeamRegistry` (256 teams, deterministic placeholders,
       palettes) and global `teams()`/`team(id)` accessors
-- [ ] Remaining components (`entities::comp`, 49 total): `Unitc`,
-      `Weaponsc`, `Shieldc`, `Builderc`, `Minerc`, ...
-- [ ] Remaining entities: `Puddle`, `Fire`, ...
-- [ ] Entity groups: `build`, `player`, ... and per-team `TeamData` trees
-- [ ] Bullet tile raycast / splash / frags / effects (`BulletType` visuals)
-- [ ] Entity IO (`read`/`write`)
+- [x] Core shared component interfaces required by the headless entities:
+      `Unitc`, `Shieldc`, status/health/damage/physics/timing/item/owner
+      components. Controller, weapon, builder and miner components remain a
+      Phase 4 gameplay backlog because their world/player systems do not exist.
+- [x] Headless `Puddle` and timed `Fire` entities, plus typed groups and update
+      lifecycle. Rendering, nearby-unit effects and block ignition remain TODO.
+- [x] Entity groups for all currently ported entity kinds (`unit`, `bullet`,
+      `puddle`, `fire`) with spatial unit/bullet indexing.
+- [x] Bullet movement/collision/lifetime/pierce/sticky simulation and swept
+      entity collision. Tile raycast, splash, frags and visual effects remain
+      TODO until the corresponding world/effect systems are expanded.
+- [x] Stable `TypeIO` entity-id/team protocol for the ported entities;
+      complete object snapshots (`read`/`write`) remain part of Phase 5 save and
+      network serialization.
 
 ## Phase 4 — Game logic
 - [ ] `game`: `Team`, `Rules`, `GameState`, `WaveSpawner`

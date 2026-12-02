@@ -13,7 +13,9 @@ mod bullet_type;
 mod collisions;
 pub mod effect;
 mod entity_group;
+mod fire;
 mod groups;
+mod puddle;
 mod unit;
 
 pub use bullet::Bullet;
@@ -28,5 +30,7 @@ pub use comp::{
 pub use effect::Effect;
 pub use entity_group::EntityGroup;
 pub use entity_group::{check_next_id, next_id};
+pub use fire::Fire;
 pub use groups::Groups;
+pub use puddle::Puddle;
 pub use unit::Unit;
