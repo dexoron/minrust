@@ -119,10 +119,21 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       complete object snapshots (`read`/`write`) remain part of Phase 5 save and
       network serialization.
 
-## Phase 4 — Game logic
-- [ ] `game`: `Team`, `Rules`, `GameState`, `WaveSpawner`
-- [ ] `type`: weapons, abilities, unit controllers
-- [ ] `maps`: generators, planet/map logic
+## Phase 4 — Game logic — **DONE (headless simulation core)**
+- [x] `game`: existing `Team` registry plus `Rules`, `GameState` clock/status,
+      wave timing and deterministic `WaveSpawner` unit creation
+- [x] `type`: headless `Weapon` firing, `Ability` update hook and
+      `UnitController` update hook (`IdleController` default)
+- [x] `maps`: `MapGenerator` interface and deterministic `EmptyGenerator`
+      floor generation
+- [x] Tests cover game clock/wave transitions, wave spawning, weapon bullet
+      creation and map generation
+
+### Phase 4 backlog outside the headless core
+- [ ] Full campaign/sector/planet rules and objectives
+- [ ] Concrete weapon families, targeting, abilities and AI controllers
+- [ ] Procedural map generators, schematics and map file loading
+- [ ] Rendering/audio/UI integration
 
 ## Phase 5 — Serialization & networking
 - [~] `io`: `TypeIO` object protocol (null/int/long/float/double/string/content/
