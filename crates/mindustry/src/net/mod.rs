@@ -8,6 +8,7 @@ use arc::util::io::{Reads, Writes};
 pub const PACKET_MAGIC: i32 = 0x4D4E4554; // "MNET"
 pub const PACKET_VERSION: i32 = 1;
 pub const MAX_PACKET_PAYLOAD: usize = 16 * 1024 * 1024;
+const PACKET_HEADER_SIZE: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
@@ -20,14 +21,14 @@ pub enum PacketKind {
 }
 
 impl PacketKind {
-    fn from_id(id: i32) -> Self {
+    fn from_id(id: i32) -> Result<Self, String> {
         match id {
-            1 => Self::Hello,
-            2 => Self::Ping,
-            3 => Self::Pong,
-            4 => Self::GameData,
-            5 => Self::Disconnect,
-            _ => panic!("Unknown packet kind: {id}"),
+            1 => Ok(Self::Hello),
+            2 => Ok(Self::Ping),
+            3 => Ok(Self::Pong),
+            4 => Ok(Self::GameData),
+            5 => Ok(Self::Disconnect),
+            _ => Err(format!("Unknown packet kind: {id}")),
         }
     }
 }
@@ -66,7 +67,7 @@ impl PacketIO {
         if version != PACKET_VERSION {
             panic!("Unsupported packet version: {version}");
         }
-        let kind = PacketKind::from_id(input.i());
+        let kind = PacketKind::from_id(input.i()).unwrap_or_else(|error| panic!("{error}"));
         let length = input.i();
         if length < 0 || length as usize > MAX_PACKET_PAYLOAD || length as usize > input.remaining()
         {
@@ -77,6 +78,60 @@ impl PacketIO {
             panic!("Trailing bytes after packet");
         }
         Packet { kind, payload }
+    }
+}
+
+/// Incremental decoder for packet frames arriving from a stream transport.
+///
+/// `push` may be called with arbitrary fragments, including partial headers or
+/// multiple frames. It returns every packet that became complete and retains
+/// only the unfinished suffix internally.
+#[derive(Debug, Default)]
+pub struct PacketStream {
+    buffer: Vec<u8>,
+}
+
+impl PacketStream {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn buffered_bytes(&self) -> usize {
+        self.buffer.len()
+    }
+
+    pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<Packet>, String> {
+        self.buffer.extend_from_slice(bytes);
+        let mut packets = Vec::new();
+
+        loop {
+            if self.buffer.len() < PACKET_HEADER_SIZE {
+                break;
+            }
+            let mut header = Reads::new(&self.buffer[..PACKET_HEADER_SIZE]);
+            let magic = header.i();
+            if magic != PACKET_MAGIC {
+                return Err(format!("Invalid packet magic: {magic:#x}"));
+            }
+            let version = header.i();
+            if version != PACKET_VERSION {
+                return Err(format!("Unsupported packet version: {version}"));
+            }
+            let kind_id = header.i();
+            let length = header.i();
+            if length < 0 || length as usize > MAX_PACKET_PAYLOAD {
+                return Err(format!("Invalid packet payload length: {length}"));
+            }
+            let frame_size = PACKET_HEADER_SIZE + length as usize;
+            if self.buffer.len() < frame_size {
+                break;
+            }
+            let kind = PacketKind::from_id(kind_id)?;
+            let payload = self.buffer[PACKET_HEADER_SIZE..frame_size].to_vec();
+            self.buffer.drain(..frame_size);
+            packets.push(Packet { kind, payload });
+        }
+        Ok(packets)
     }
 }
 
@@ -113,5 +168,39 @@ mod tests {
         });
         bytes.push(1);
         PacketIO::read(&bytes);
+    }
+
+    #[test]
+    fn stream_decoder_handles_fragments_and_multiple_packets() {
+        let first = PacketIO::write(&Packet {
+            kind: PacketKind::Ping,
+            payload: vec![1, 2],
+        });
+        let second = PacketIO::write(&Packet {
+            kind: PacketKind::Pong,
+            payload: vec![3],
+        });
+        let mut bytes = first.clone();
+        bytes.extend_from_slice(&second);
+        let mut stream = PacketStream::new();
+
+        assert!(stream.push(&bytes[..5]).unwrap().is_empty());
+        assert_eq!(stream.buffered_bytes(), 5);
+        assert_eq!(
+            stream.push(&bytes[5..first.len()]).unwrap(),
+            vec![PacketIO::read(&first)]
+        );
+        assert_eq!(
+            stream.push(&bytes[first.len()..]).unwrap(),
+            vec![PacketIO::read(&second)]
+        );
+        assert_eq!(stream.buffered_bytes(), 0);
+    }
+
+    #[test]
+    fn stream_decoder_rejects_bad_header() {
+        let mut stream = PacketStream::new();
+        let error = stream.push(&[0; PACKET_HEADER_SIZE]).unwrap_err();
+        assert!(error.contains("Invalid packet magic"));
     }
 }

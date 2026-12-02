@@ -141,8 +141,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       `Building`/`LAccess`/`UnitCommand` tags reserved
 - [~] `io`: versioned headless `SaveIO`/`SaveVersion` container, tile-level
       `MapIO` and dependency-free `JsonIO` values/parser
-- [~] `net`: deterministic packet framing; client/server transport and
-      lifecycle remain TODO
+- [~] `net`: deterministic packet framing and incremental stream decoder;
+      client/server transport and lifecycle remain TODO
 
 ## Phase 6 — Assets & rendering
 - [ ] Asset loading (`AssetManager` analogue)
