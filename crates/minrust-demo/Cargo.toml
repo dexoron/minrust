@@ -1,0 +1,9 @@
+[package]
+name = "minrust-demo"
+description = "Small Linux window demo for the minrust prototype renderer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mindustry = { path = "../mindustry" }

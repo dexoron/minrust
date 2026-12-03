@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/arc", "crates/mindustry"]
+members = ["crates/arc", "crates/mindustry", "crates/minrust-demo"]
 
 [workspace.package]
 version = "0.1.0"

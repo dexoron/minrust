@@ -82,6 +82,20 @@ cargo build
 cargo test
 ```
 
+### Prototype window demo (Linux/X11)
+
+The workspace includes a minimal `minrust-demo` executable. It opens an X11
+window, builds a headless world and renders one CPU frame. This is a window
+smoke test, not yet the playable Mindustry game; press any key to close it.
+
+```sh
+cargo run -p minrust-demo
+```
+
+It requires a running X11 display and the system `libX11` development/runtime
+library. Wayland-only sessions need an XWayland compatibility display for this
+first prototype.
+
 ## License
 
 The port is GPL-3.0-or-later, matching upstream Mindustry/Arc.

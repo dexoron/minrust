@@ -12,3 +12,10 @@ version = "0.1.0"
 dependencies = [
  "arc",
 ]
+
+[[package]]
+name = "minrust-demo"
+version = "0.1.0"
+dependencies = [
+ "mindustry",
+]
