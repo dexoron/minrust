@@ -146,7 +146,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 6 — Assets & rendering
 - [ ] Asset loading (`AssetManager` analogue)
-- [ ] Rendering layer (headless → GPU)
+- [~] Backend-neutral headless rendering commands and `WorldRenderer`; GPU
+      backend remains TODO
 - [ ] UI
 
 ## Phase 7 — Replacement assets & content
