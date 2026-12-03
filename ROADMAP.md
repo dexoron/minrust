@@ -151,8 +151,9 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Headless rendering commands, `WorldRenderer`, CPU RGBA/PPM backend and
       camera/viewport support
 - [x] Backend-neutral UI widget tree, commands and pointer hit-testing
-- [~] Linux/X11 `minrust-demo` window smoke test; real frame presentation,
-      input mapping and playable game loop remain TODO
+- [~] Linux/X11 `minrust-demo` window with prototype HUD, buttons and a clock;
+      real frame presentation, robust input mapping and playable game loop
+      remain TODO
 
 ## Phase 7 — Replacement assets & content
 - [~] Document current reference asset provenance and replacement contract in

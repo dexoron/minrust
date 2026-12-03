@@ -85,8 +85,9 @@ cargo test
 ### Prototype window demo (Linux/X11)
 
 The workspace includes a minimal `minrust-demo` executable. It opens an X11
-window, builds a headless world and renders one CPU frame. This is a window
-smoke test, not yet the playable Mindustry game; press any key to close it.
+window, builds a headless world and shows an interactive prototype HUD. This
+is not yet the playable Mindustry game, but the window already has Pause/
+Resume, Step tick and Reset buttons.
 
 ```sh
 cargo run -p minrust-demo

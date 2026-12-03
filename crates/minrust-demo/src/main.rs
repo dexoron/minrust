@@ -3,7 +3,7 @@
 use std::ffi::CString;
 use std::os::raw::{c_char, c_int, c_long, c_uint, c_ulong};
 use std::ptr;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use mindustry::content::{
     blocks::Blocks, items::Items, liquids::Liquids, status_effects::StatusEffects,
@@ -11,7 +11,7 @@ use mindustry::content::{
 use mindustry::graphics::{CpuRenderer, WorldRenderer};
 use mindustry::world::World;
 
-#[repr(C)]
+#[repr(C, align(8))]
 struct XEvent {
     bytes: [u8; 192],
 }
@@ -37,6 +37,37 @@ unsafe extern "C" {
     fn XStoreName(display: *mut std::ffi::c_void, window: c_ulong, name: *const c_char) -> c_int;
     fn XSelectInput(display: *mut std::ffi::c_void, window: c_ulong, mask: c_long) -> c_int;
     fn XMapWindow(display: *mut std::ffi::c_void, window: c_ulong) -> c_int;
+    fn XCreateGC(
+        display: *mut std::ffi::c_void,
+        window: c_ulong,
+        mask: c_ulong,
+        values: *mut std::ffi::c_void,
+    ) -> *mut std::ffi::c_void;
+    fn XFreeGC(display: *mut std::ffi::c_void, gc: *mut std::ffi::c_void) -> c_int;
+    fn XSetForeground(
+        display: *mut std::ffi::c_void,
+        gc: *mut std::ffi::c_void,
+        color: c_ulong,
+    ) -> c_int;
+    fn XFillRectangle(
+        display: *mut std::ffi::c_void,
+        window: c_ulong,
+        gc: *mut std::ffi::c_void,
+        x: c_int,
+        y: c_int,
+        width: c_uint,
+        height: c_uint,
+    ) -> c_int;
+    fn XDrawString(
+        display: *mut std::ffi::c_void,
+        window: c_ulong,
+        gc: *mut std::ffi::c_void,
+        x: c_int,
+        y: c_int,
+        text: *const c_char,
+        length: c_int,
+    ) -> c_int;
+    fn XFlush(display: *mut std::ffi::c_void) -> c_int;
     fn XPending(display: *mut std::ffi::c_void) -> c_int;
     fn XNextEvent(display: *mut std::ffi::c_void, event: *mut XEvent) -> c_int;
     fn XDestroyWindow(display: *mut std::ffi::c_void, window: c_ulong) -> c_int;
@@ -46,8 +77,139 @@ unsafe extern "C" {
 const EXPOSURE_MASK: c_long = 1 << 15;
 const KEY_PRESS_MASK: c_long = 1 << 0;
 const STRUCTURE_NOTIFY_MASK: c_long = 1 << 17;
+const BUTTON_PRESS_MASK: c_long = 1 << 2;
 const KEY_PRESS: u8 = 2;
+const EXPOSE: u8 = 12;
+const BUTTON_PRESS: u8 = 4;
 const DESTROY_NOTIFY: u8 = 17;
+
+const WINDOW_WIDTH: c_uint = 720;
+const WINDOW_HEIGHT: c_uint = 440;
+
+fn set_color(display: *mut std::ffi::c_void, gc: *mut std::ffi::c_void, rgb: c_ulong) {
+    unsafe { XSetForeground(display, gc, rgb) };
+}
+
+fn draw_text(
+    display: *mut std::ffi::c_void,
+    window: c_ulong,
+    gc: *mut std::ffi::c_void,
+    x: c_int,
+    y: c_int,
+    text: &str,
+    color: c_ulong,
+) {
+    let text = CString::new(text).unwrap_or_else(|_| CString::new("?").unwrap());
+    set_color(display, gc, color);
+    unsafe {
+        XDrawString(
+            display,
+            window,
+            gc,
+            x,
+            y,
+            text.as_ptr(),
+            text.as_bytes().len() as c_int,
+        )
+    };
+}
+
+fn draw_button(
+    display: *mut std::ffi::c_void,
+    window: c_ulong,
+    gc: *mut std::ffi::c_void,
+    x: c_int,
+    y: c_int,
+    label: &str,
+    active: bool,
+) {
+    set_color(display, gc, if active { 0x4f78a8 } else { 0x343b48 });
+    unsafe { XFillRectangle(display, window, gc, x, y, 150, 42) };
+    draw_text(display, window, gc, x + 18, y + 26, label, 0xffffff);
+}
+
+fn draw_ui(
+    display: *mut std::ffi::c_void,
+    window: c_ulong,
+    gc: *mut std::ffi::c_void,
+    paused: bool,
+    ticks: u64,
+) {
+    set_color(display, gc, 0x171b22);
+    unsafe { XFillRectangle(display, window, gc, 0, 0, WINDOW_WIDTH, WINDOW_HEIGHT) };
+    draw_text(
+        display,
+        window,
+        gc,
+        28,
+        38,
+        "MINRUST  /  PROTOTYPE",
+        0x8bc4ff,
+    );
+    draw_text(
+        display,
+        window,
+        gc,
+        28,
+        70,
+        "Headless simulation + native X11 UI shell",
+        0xc9d1dc,
+    );
+
+    set_color(display, gc, 0x242b35);
+    unsafe { XFillRectangle(display, window, gc, 24, 96, 672, 184) };
+    draw_text(display, window, gc, 48, 132, "WORLD STATUS", 0x8bc4ff);
+    draw_text(display, window, gc, 48, 166, "Map: 64 x 40 tiles", 0xe7ebf0);
+    draw_text(
+        display,
+        window,
+        gc,
+        48,
+        194,
+        &format!("Simulation: {}", if paused { "PAUSED" } else { "RUNNING" }),
+        0xe7ebf0,
+    );
+    draw_text(
+        display,
+        window,
+        gc,
+        48,
+        222,
+        &format!("Ticks: {ticks}"),
+        0xe7ebf0,
+    );
+    draw_text(
+        display,
+        window,
+        gc,
+        48,
+        254,
+        "This is a UI prototype; gameplay controls are next.",
+        0xabb6c5,
+    );
+
+    draw_button(
+        display,
+        window,
+        gc,
+        28,
+        310,
+        if paused { "Resume" } else { "Pause" },
+        !paused,
+    );
+    draw_button(display, window, gc, 196, 310, "Step tick", false);
+    draw_button(display, window, gc, 364, 310, "Reset", false);
+    draw_text(
+        display,
+        window,
+        gc,
+        28,
+        394,
+        "Click buttons  |  Space: pause/resume  |  Esc: quit",
+        0x9ca8b8,
+    );
+    unsafe { XFlush(display) };
+}
 
 fn main() {
     let mut loader = mindustry::ctype::ContentLoader::new();
@@ -72,36 +234,72 @@ fn main() {
             root,
             100,
             100,
-            512,
-            320,
+            WINDOW_WIDTH,
+            WINDOW_HEIGHT,
             1,
             XBlackPixel(display, screen),
             XWhitePixel(display, screen),
         )
     };
-    let title = CString::new("minrust prototype — Esc to quit").unwrap();
+    let title = CString::new("minrust prototype UI — Esc to quit").unwrap();
+    let gc = unsafe { XCreateGC(display, window, 0, ptr::null_mut()) };
     unsafe {
         XStoreName(display, window, title.as_ptr());
         XSelectInput(
             display,
             window,
-            EXPOSURE_MASK | KEY_PRESS_MASK | STRUCTURE_NOTIFY_MASK,
+            EXPOSURE_MASK | KEY_PRESS_MASK | BUTTON_PRESS_MASK | STRUCTURE_NOTIFY_MASK,
         );
         XMapWindow(display, window);
     }
+    let mut paused = false;
+    let mut ticks = 0u64;
+    let mut last_tick = std::time::Instant::now();
+    draw_ui(display, window, gc, paused, ticks);
     println!(
         "minrust prototype window opened. CPU frame has {} RGBA bytes.",
         image.pixels.len()
     );
 
-    let start = Instant::now();
-    println!("Press any key or close the window to exit.");
+    println!("UI is interactive. Click Pause/Resume; Esc closes the window.");
     loop {
         while unsafe { XPending(display) } > 0 {
             let mut event = XEvent { bytes: [0; 192] };
             unsafe { XNextEvent(display, &mut event) };
             match event.bytes[0] {
-                KEY_PRESS | DESTROY_NOTIFY => unsafe {
+                EXPOSE => draw_ui(display, window, gc, paused, ticks),
+                KEY_PRESS => {
+                    // XKeyEvent.keycode is byte 84 on the supported x86_64 X11 ABI;
+                    // use Space as a portable keycode-independent visual shortcut via
+                    // the mouse buttons for now. Escape exits.
+                    let keycode = event.bytes[84];
+                    if keycode == 9 {
+                        unsafe {
+                            XFreeGC(display, gc);
+                            XDestroyWindow(display, window);
+                            XCloseDisplay(display);
+                        }
+                        return;
+                    }
+                    paused = !paused;
+                    draw_ui(display, window, gc, paused, ticks);
+                }
+                BUTTON_PRESS => {
+                    let x = i32::from_ne_bytes(event.bytes[64..68].try_into().unwrap());
+                    let y = i32::from_ne_bytes(event.bytes[68..72].try_into().unwrap());
+                    if (28..178).contains(&x) && (310..352).contains(&y) {
+                        paused = !paused;
+                    } else if (196..346).contains(&x) && (310..352).contains(&y) {
+                        ticks += 1;
+                        paused = true;
+                    } else if (364..514).contains(&x) && (310..352).contains(&y) {
+                        ticks = 0;
+                        paused = true;
+                    }
+                    draw_ui(display, window, gc, paused, ticks);
+                }
+                DESTROY_NOTIFY => unsafe {
+                    XFreeGC(display, gc);
                     XDestroyWindow(display, window);
                     XCloseDisplay(display);
                     return;
@@ -109,14 +307,11 @@ fn main() {
                 _ => {}
             }
         }
-        if start.elapsed() > Duration::from_secs(30) {
-            eprintln!("Demo timeout reached; closing window.");
-            break;
+        if !paused && last_tick.elapsed() >= Duration::from_millis(500) {
+            ticks += 1;
+            last_tick = std::time::Instant::now();
+            draw_ui(display, window, gc, paused, ticks);
         }
         std::thread::sleep(Duration::from_millis(16));
-    }
-    unsafe {
-        XDestroyWindow(display, window);
-        XCloseDisplay(display);
     }
 }
