@@ -152,4 +152,6 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [ ] GPU/window backend, asset decoding/atlases and interactive UI event loop
 
 ## Phase 7 — Replacement assets & content
-- [ ] Replace temporary Mindustry assets with original ones
+- [~] Document current reference asset provenance and replacement contract in
+      `assets/REPLACEMENT_MANIFEST.md`; no replacement set is present yet
+- [ ] Replace temporary Mindustry assets with an independently licensed set
