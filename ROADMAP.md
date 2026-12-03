@@ -145,11 +145,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       client/server transport and lifecycle remain TODO
 
 ## Phase 6 — Assets & rendering
-- [ ] Asset loading (`AssetManager` analogue)
-- [~] Backend-neutral headless rendering commands, `WorldRenderer` and a small
-      CPU RGBA/PPM backend; camera/viewport support added, GPU backend remains
-      TODO
-- [ ] UI
+- [x] Synchronous asset registry/loader for in-memory and rooted file assets
+- [x] Headless rendering commands, `WorldRenderer`, CPU RGBA/PPM backend and
+      camera/viewport support
+- [x] Backend-neutral UI widget tree, commands and pointer hit-testing
+- [ ] GPU/window backend, asset decoding/atlases and interactive UI event loop
 
 ## Phase 7 — Replacement assets & content
 - [ ] Replace temporary Mindustry assets with original ones
