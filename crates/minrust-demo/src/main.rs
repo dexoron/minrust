@@ -8,6 +8,7 @@ use std::time::Duration;
 use mindustry::content::{
     blocks::Blocks, items::Items, liquids::Liquids, status_effects::StatusEffects,
 };
+use mindustry::game::team;
 use mindustry::graphics::{CpuRenderer, WorldRenderer};
 use mindustry::world::World;
 
@@ -84,7 +85,7 @@ const BUTTON_PRESS: u8 = 4;
 const DESTROY_NOTIFY: u8 = 17;
 
 const WINDOW_WIDTH: c_uint = 720;
-const WINDOW_HEIGHT: c_uint = 440;
+const WINDOW_HEIGHT: c_uint = 560;
 
 fn set_color(display: *mut std::ffi::c_void, gc: *mut std::ffi::c_void, rgb: c_ulong) {
     unsafe { XSetForeground(display, gc, rgb) };
@@ -128,12 +129,43 @@ fn draw_button(
     draw_text(display, window, gc, x + 18, y + 26, label, 0xffffff);
 }
 
+fn draw_map(
+    display: *mut std::ffi::c_void,
+    window: c_ulong,
+    gc: *mut std::ffi::c_void,
+    image: &mindustry::graphics::RgbaImage,
+) {
+    for tile_y in 0..40usize {
+        for tile_x in 0..64usize {
+            if let Some([r, g, b, _]) = image.pixel(tile_x * 8 + 4, tile_y * 8 + 4) {
+                set_color(
+                    display,
+                    gc,
+                    ((r as c_ulong) << 16) | ((g as c_ulong) << 8) | b as c_ulong,
+                );
+                unsafe {
+                    XFillRectangle(
+                        display,
+                        window,
+                        gc,
+                        24 + tile_x as c_int * 8,
+                        96 + tile_y as c_int * 8,
+                        8,
+                        8,
+                    )
+                };
+            }
+        }
+    }
+}
+
 fn draw_ui(
     display: *mut std::ffi::c_void,
     window: c_ulong,
     gc: *mut std::ffi::c_void,
     paused: bool,
     ticks: u64,
+    image: &mindustry::graphics::RgbaImage,
 ) {
     set_color(display, gc, 0x171b22);
     unsafe { XFillRectangle(display, window, gc, 0, 0, WINDOW_WIDTH, WINDOW_HEIGHT) };
@@ -156,8 +188,7 @@ fn draw_ui(
         0xc9d1dc,
     );
 
-    set_color(display, gc, 0x242b35);
-    unsafe { XFillRectangle(display, window, gc, 24, 96, 672, 184) };
+    draw_map(display, window, gc, image);
     draw_text(display, window, gc, 48, 132, "WORLD STATUS", 0x8bc4ff);
     draw_text(display, window, gc, 48, 166, "Map: 64 x 40 tiles", 0xe7ebf0);
     draw_text(
@@ -184,7 +215,7 @@ fn draw_ui(
         gc,
         48,
         254,
-        "This is a UI prototype; gameplay controls are next.",
+        "Map preview; gameplay controls are next.",
         0xabb6c5,
     );
 
@@ -193,18 +224,18 @@ fn draw_ui(
         window,
         gc,
         28,
-        310,
+        450,
         if paused { "Resume" } else { "Pause" },
         !paused,
     );
-    draw_button(display, window, gc, 196, 310, "Step tick", false);
-    draw_button(display, window, gc, 364, 310, "Reset", false);
+    draw_button(display, window, gc, 196, 450, "Step tick", false);
+    draw_button(display, window, gc, 364, 450, "Reset", false);
     draw_text(
         display,
         window,
         gc,
         28,
-        394,
+        510,
         "Click buttons  |  Space: pause/resume  |  Esc: quit",
         0x9ca8b8,
     );
@@ -217,7 +248,14 @@ fn main() {
     let status = StatusEffects::load(&mut loader);
     let liquids = Liquids::load(&mut loader, &status);
     let blocks = Blocks::load(&mut loader, &items, &liquids);
-    let world = World::new(64, 40, blocks.air_floor());
+    let mut world = World::new(64, 40, blocks.air_floor());
+    let derelict = team(0).clone();
+    for x in 8..56 {
+        world.set_block(x, 20, blocks.conveyor.clone(), derelict.clone(), 0);
+    }
+    for y in 8..32 {
+        world.set_block(32, y, blocks.junction.clone(), derelict.clone(), 0);
+    }
     let frame = WorldRenderer::default().render(&world);
     let image = CpuRenderer::render(&frame, 512, 320);
 
@@ -255,7 +293,7 @@ fn main() {
     let mut paused = false;
     let mut ticks = 0u64;
     let mut last_tick = std::time::Instant::now();
-    draw_ui(display, window, gc, paused, ticks);
+    draw_ui(display, window, gc, paused, ticks, &image);
     println!(
         "minrust prototype window opened. CPU frame has {} RGBA bytes.",
         image.pixels.len()
@@ -267,7 +305,7 @@ fn main() {
             let mut event = XEvent { bytes: [0; 192] };
             unsafe { XNextEvent(display, &mut event) };
             match event.bytes[0] {
-                EXPOSE => draw_ui(display, window, gc, paused, ticks),
+                EXPOSE => draw_ui(display, window, gc, paused, ticks, &image),
                 KEY_PRESS => {
                     // XKeyEvent.keycode is byte 84 on the supported x86_64 X11 ABI;
                     // use Space as a portable keycode-independent visual shortcut via
@@ -282,21 +320,21 @@ fn main() {
                         return;
                     }
                     paused = !paused;
-                    draw_ui(display, window, gc, paused, ticks);
+                    draw_ui(display, window, gc, paused, ticks, &image);
                 }
                 BUTTON_PRESS => {
                     let x = i32::from_ne_bytes(event.bytes[64..68].try_into().unwrap());
                     let y = i32::from_ne_bytes(event.bytes[68..72].try_into().unwrap());
-                    if (28..178).contains(&x) && (310..352).contains(&y) {
+                    if (28..178).contains(&x) && (450..492).contains(&y) {
                         paused = !paused;
-                    } else if (196..346).contains(&x) && (310..352).contains(&y) {
+                    } else if (196..346).contains(&x) && (450..492).contains(&y) {
                         ticks += 1;
                         paused = true;
-                    } else if (364..514).contains(&x) && (310..352).contains(&y) {
+                    } else if (364..514).contains(&x) && (450..492).contains(&y) {
                         ticks = 0;
                         paused = true;
                     }
-                    draw_ui(display, window, gc, paused, ticks);
+                    draw_ui(display, window, gc, paused, ticks, &image);
                 }
                 DESTROY_NOTIFY => unsafe {
                     XFreeGC(display, gc);
@@ -310,7 +348,7 @@ fn main() {
         if !paused && last_tick.elapsed() >= Duration::from_millis(500) {
             ticks += 1;
             last_tick = std::time::Instant::now();
-            draw_ui(display, window, gc, paused, ticks);
+            draw_ui(display, window, gc, paused, ticks, &image);
         }
         std::thread::sleep(Duration::from_millis(16));
     }
