@@ -15,8 +15,9 @@ file has an obvious Rust counterpart and behavior can be compared 1:1.
 ### Design decisions
 
 1. **Headless core first.** We port the simulation/logic layers (math, ECS,
-   content, world, game logic) as a pure Rust core with no rendering. A graphics
-   layer is added later as a separate concern.
+   content, world, game logic) as a pure Rust core. A backend-neutral prototype
+   graphics/UI layer now exists, but the executable/window/GPU frontend is not
+   implemented yet.
 2. **Mirror Arc's component system manually.** Arc generates entity interfaces
    (`Posc`, `Healthc`, ...) from `@Component` classes via an annotation
    processor. Here, components become structs and the generated interfaces become
@@ -57,6 +58,13 @@ assets/        temporary game assets (from Mindustry, GPL-3) — to be replaced
   `Content::init` trait method takes `&self`.
 
 ### Phase status
+
+The repository is currently a library workspace, not a playable game binary.
+There is no `main.rs`, window backend, input loop or `cargo run` target yet.
+The available graphics prototype can build render commands, rasterize them to
+RGBA/PPM and construct backend-neutral UI commands; it cannot open a game
+window or accept gameplay input. Run `cargo build` and `cargo test` to verify
+the current port.
 
 Phase 0 (Arc foundation), Phase 1 (content type system) and the Phase 2 world
 simulation core are complete: `ctype`, all `type` classes (`Item`,

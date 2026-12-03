@@ -34,16 +34,16 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 2 — World — **DONE (simulation core)**
 - [x] `world::Tile`, `world::Tiles`, `world::World` (tiles, floor/overlay data,
-      block placement incl. multiblock proxies, `preChanged`/`changeBuild`,
-      building arena, proximity, darkness, raycasts, map load/resize,
-      `Blocks.air`) — rendering/indexer/events are TODO
+       block placement incl. multiblock proxies, `preChanged`/`changeBuild`,
+       building arena, proximity, darkness, raycasts, map load/resize,
+       `Blocks.air`) — renderer integration and world events remain TODO
 - [x] `world::Block` + `world::Floor` (data + `init_block` defaults)
 - [x] `world::Building` (create/remove/destroy, health/team/rotation, item /
       liquid / power modules, proximity, production efficiency, base handlers,
       `consume`, `canUnload`, placement hooks) — sleeping/UI/payloads/logic are
       TODO (not needed for headless simulation)
 - [x] `world::Edges` (edges + inside edges + facing edge; pixel polygons for
-      the renderer pending)
+      the renderer remain pending)
 - [x] `world::blocks::power::PowerGraph` (producers/consumers/batteries,
       distribution, merging/reflow, battery charge/discharge, `transferPower`,
       headless `World::update_power_graphs` replacing the updater entity)
@@ -109,7 +109,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       components. Controller, weapon, builder and miner components remain a
       Phase 4 gameplay backlog because their world/player systems do not exist.
 - [x] Headless `Puddle` and timed `Fire` entities, plus typed groups and update
-      lifecycle. Rendering, nearby-unit effects and block ignition remain TODO.
+      lifecycle. Render integration, nearby-unit effects and block ignition
+      remain TODO.
 - [x] Entity groups for all currently ported entity kinds (`unit`, `bullet`,
       `puddle`, `fire`) with spatial unit/bullet indexing.
 - [x] Bullet movement/collision/lifetime/pierce/sticky simulation and swept
@@ -133,7 +134,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [ ] Full campaign/sector/planet rules and objectives
 - [ ] Concrete weapon families, targeting, abilities and AI controllers
 - [ ] Procedural map generators, schematics and map file loading
-- [ ] Rendering/audio/UI integration
+- [ ] Full audiovisual and playable-frontend integration (prototype rendering
+      and UI are covered by Phase 6)
 
 ## Phase 5 — Serialization & networking
 - [~] `io`: `TypeIO` object protocol (null/int/long/float/double/string/content/
