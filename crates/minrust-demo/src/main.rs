@@ -86,6 +86,9 @@ const DESTROY_NOTIFY: u8 = 17;
 
 const WINDOW_WIDTH: c_uint = 720;
 const WINDOW_HEIGHT: c_uint = 560;
+const MAP_X: i32 = 24;
+const MAP_Y: i32 = 96;
+const TILE_PIXELS: i32 = 8;
 
 fn set_color(display: *mut std::ffi::c_void, gc: *mut std::ffi::c_void, rgb: c_ulong) {
     unsafe { XSetForeground(display, gc, rgb) };
@@ -148,8 +151,8 @@ fn draw_map(
                         display,
                         window,
                         gc,
-                        24 + tile_x as c_int * 8,
-                        96 + tile_y as c_int * 8,
+                        MAP_X + tile_x as c_int * TILE_PIXELS,
+                        MAP_Y + tile_y as c_int * TILE_PIXELS,
                         8,
                         8,
                     )
@@ -236,7 +239,7 @@ fn draw_ui(
         gc,
         28,
         510,
-        "Click buttons  |  Space: pause/resume  |  Esc: quit",
+        "Map: LMB conveyor / RMB junction  |  Buttons below  |  Esc: quit",
         0x9ca8b8,
     );
     unsafe { XFlush(display) };
@@ -256,8 +259,8 @@ fn main() {
     for y in 8..32 {
         world.set_block(32, y, blocks.junction.clone(), derelict.clone(), 0);
     }
-    let frame = WorldRenderer::default().render(&world);
-    let image = CpuRenderer::render(&frame, 512, 320);
+    let mut frame = WorldRenderer::default().render(&world);
+    let mut image = CpuRenderer::render(&frame, 512, 320);
 
     let display = unsafe { XOpenDisplay(ptr::null()) };
     if display.is_null() {
@@ -325,7 +328,19 @@ fn main() {
                 BUTTON_PRESS => {
                     let x = i32::from_ne_bytes(event.bytes[64..68].try_into().unwrap());
                     let y = i32::from_ne_bytes(event.bytes[68..72].try_into().unwrap());
-                    if (28..178).contains(&x) && (450..492).contains(&y) {
+                    let button = event.bytes[84];
+                    if (MAP_X..MAP_X + 512).contains(&x) && (MAP_Y..MAP_Y + 320).contains(&y) {
+                        let tile_x = (x - MAP_X) / TILE_PIXELS;
+                        let tile_y = (y - MAP_Y) / TILE_PIXELS;
+                        let block = if button == 3 {
+                            blocks.junction.clone()
+                        } else {
+                            blocks.conveyor.clone()
+                        };
+                        world.set_block(tile_x, tile_y, block, derelict.clone(), 0);
+                        frame = WorldRenderer::default().render(&world);
+                        image = CpuRenderer::render(&frame, 512, 320);
+                    } else if (28..178).contains(&x) && (450..492).contains(&y) {
                         paused = !paused;
                     } else if (196..346).contains(&x) && (450..492).contains(&y) {
                         ticks += 1;

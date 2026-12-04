@@ -87,7 +87,8 @@ cargo test
 The workspace includes a minimal `minrust-demo` executable. It opens an X11
 window, builds a headless world and shows an interactive prototype HUD. This
 is not yet the playable Mindustry game, but the window already has Pause/
-Resume, Step tick and Reset buttons.
+Resume, Step tick and Reset buttons. Clicking the map places a conveyor with
+the left mouse button or a junction with the right mouse button.
 
 ```sh
 cargo run -p minrust-demo

@@ -152,6 +152,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       camera/viewport support
 - [x] Backend-neutral UI widget tree, commands and pointer hit-testing
 - [~] Linux/X11 `minrust-demo` window with prototype HUD, buttons and a clock;
+      map rendering and click-to-place conveyor/junction interaction added;
       real frame presentation, robust input mapping and playable game loop
       remain TODO
 
