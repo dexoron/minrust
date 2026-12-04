@@ -169,6 +169,7 @@ fn draw_ui(
     paused: bool,
     ticks: u64,
     image: &mindustry::graphics::RgbaImage,
+    selected: &str,
 ) {
     set_color(display, gc, 0x171b22);
     unsafe { XFillRectangle(display, window, gc, 0, 0, WINDOW_WIDTH, WINDOW_HEIGHT) };
@@ -192,13 +193,21 @@ fn draw_ui(
     );
 
     draw_map(display, window, gc, image);
-    draw_text(display, window, gc, 48, 132, "WORLD STATUS", 0x8bc4ff);
-    draw_text(display, window, gc, 48, 166, "Map: 64 x 40 tiles", 0xe7ebf0);
+    draw_text(display, window, gc, 548, 132, "WORLD STATUS", 0x8bc4ff);
     draw_text(
         display,
         window,
         gc,
-        48,
+        548,
+        166,
+        "Map: 64 x 40 tiles",
+        0xe7ebf0,
+    );
+    draw_text(
+        display,
+        window,
+        gc,
+        548,
         194,
         &format!("Simulation: {}", if paused { "PAUSED" } else { "RUNNING" }),
         0xe7ebf0,
@@ -207,19 +216,39 @@ fn draw_ui(
         display,
         window,
         gc,
-        48,
+        548,
         222,
         &format!("Ticks: {ticks}"),
         0xe7ebf0,
+    );
+    draw_text(display, window, gc, 548, 254, "BUILD", 0xabb6c5);
+
+    draw_button(
+        display,
+        window,
+        gc,
+        548,
+        290,
+        "Conveyor",
+        selected == "conveyor",
+    );
+    draw_button(
+        display,
+        window,
+        gc,
+        548,
+        340,
+        "Junction",
+        selected == "junction",
     );
     draw_text(
         display,
         window,
         gc,
-        48,
-        254,
-        "Map preview; gameplay controls are next.",
-        0xabb6c5,
+        548,
+        410,
+        &format!("Selected: {selected}"),
+        0xc9d1dc,
     );
 
     draw_button(
@@ -239,7 +268,7 @@ fn draw_ui(
         gc,
         28,
         510,
-        "Map: LMB conveyor / RMB junction  |  Buttons below  |  Esc: quit",
+        "Select a block on the right, then click the map  |  Esc: quit",
         0x9ca8b8,
     );
     unsafe { XFlush(display) };
@@ -296,7 +325,8 @@ fn main() {
     let mut paused = false;
     let mut ticks = 0u64;
     let mut last_tick = std::time::Instant::now();
-    draw_ui(display, window, gc, paused, ticks, &image);
+    let mut selected = "conveyor";
+    draw_ui(display, window, gc, paused, ticks, &image, selected);
     println!(
         "minrust prototype window opened. CPU frame has {} RGBA bytes.",
         image.pixels.len()
@@ -308,7 +338,7 @@ fn main() {
             let mut event = XEvent { bytes: [0; 192] };
             unsafe { XNextEvent(display, &mut event) };
             match event.bytes[0] {
-                EXPOSE => draw_ui(display, window, gc, paused, ticks, &image),
+                EXPOSE => draw_ui(display, window, gc, paused, ticks, &image, selected),
                 KEY_PRESS => {
                     // XKeyEvent.keycode is byte 84 on the supported x86_64 X11 ABI;
                     // use Space as a portable keycode-independent visual shortcut via
@@ -323,16 +353,16 @@ fn main() {
                         return;
                     }
                     paused = !paused;
-                    draw_ui(display, window, gc, paused, ticks, &image);
+                    draw_ui(display, window, gc, paused, ticks, &image, selected);
                 }
                 BUTTON_PRESS => {
                     let x = i32::from_ne_bytes(event.bytes[64..68].try_into().unwrap());
                     let y = i32::from_ne_bytes(event.bytes[68..72].try_into().unwrap());
-                    let button = event.bytes[84];
+                    let _button = event.bytes[84];
                     if (MAP_X..MAP_X + 512).contains(&x) && (MAP_Y..MAP_Y + 320).contains(&y) {
                         let tile_x = (x - MAP_X) / TILE_PIXELS;
                         let tile_y = (y - MAP_Y) / TILE_PIXELS;
-                        let block = if button == 3 {
+                        let block = if selected == "junction" {
                             blocks.junction.clone()
                         } else {
                             blocks.conveyor.clone()
@@ -340,6 +370,10 @@ fn main() {
                         world.set_block(tile_x, tile_y, block, derelict.clone(), 0);
                         frame = WorldRenderer::default().render(&world);
                         image = CpuRenderer::render(&frame, 512, 320);
+                    } else if (548..698).contains(&x) && (290..332).contains(&y) {
+                        selected = "conveyor";
+                    } else if (548..698).contains(&x) && (340..382).contains(&y) {
+                        selected = "junction";
                     } else if (28..178).contains(&x) && (450..492).contains(&y) {
                         paused = !paused;
                     } else if (196..346).contains(&x) && (450..492).contains(&y) {
@@ -349,7 +383,7 @@ fn main() {
                         ticks = 0;
                         paused = true;
                     }
-                    draw_ui(display, window, gc, paused, ticks, &image);
+                    draw_ui(display, window, gc, paused, ticks, &image, selected);
                 }
                 DESTROY_NOTIFY => unsafe {
                     XFreeGC(display, gc);
@@ -363,7 +397,7 @@ fn main() {
         if !paused && last_tick.elapsed() >= Duration::from_millis(500) {
             ticks += 1;
             last_tick = std::time::Instant::now();
-            draw_ui(display, window, gc, paused, ticks, &image);
+            draw_ui(display, window, gc, paused, ticks, &image, selected);
         }
         std::thread::sleep(Duration::from_millis(16));
     }
