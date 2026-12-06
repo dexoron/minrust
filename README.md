@@ -92,6 +92,8 @@ conveyor or junction, then clicking the map places the selected block.
 The map also shows a hover-cell outline; the `Delete` button switches to
 removal mode for clearing tiles. `Rotate [R]` cycles block rotation before
 placement.
+The simulation clock and `Step tick` now call the real world building update
+dispatch.
 
 ```sh
 cargo run -p minrust-demo

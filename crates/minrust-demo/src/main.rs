@@ -519,6 +519,7 @@ fn main() {
                     } else if (28..178).contains(&x) && (450..492).contains(&y) {
                         paused = !paused;
                     } else if (196..346).contains(&x) && (450..492).contains(&y) {
+                        world.update_buildings();
                         ticks += 1;
                         paused = true;
                     } else if (364..514).contains(&x) && (450..492).contains(&y) {
@@ -548,8 +549,11 @@ fn main() {
             }
         }
         if !paused && last_tick.elapsed() >= Duration::from_millis(500) {
+            world.update_buildings();
             ticks += 1;
             last_tick = std::time::Instant::now();
+            frame = WorldRenderer::default().render(&world);
+            image = CpuRenderer::render(&frame, 512, 320);
             draw_ui(
                 display,
                 window,
