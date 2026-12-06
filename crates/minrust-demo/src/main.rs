@@ -335,6 +335,24 @@ fn draw_ui(
     unsafe { XFlush(display) };
 }
 
+fn reset_demo_world(
+    world: &mut World,
+    blocks: &Blocks,
+    derelict: &std::sync::Arc<mindustry::game::Team>,
+) {
+    for y in 0..world.tiles.height {
+        for x in 0..world.tiles.width {
+            world.set_block(x, y, blocks.air_floor().block.clone(), derelict.clone(), 0);
+        }
+    }
+    for x in 8..56 {
+        world.set_block(x, 20, blocks.conveyor.clone(), derelict.clone(), 0);
+    }
+    for y in 8..32 {
+        world.set_block(32, y, blocks.junction.clone(), derelict.clone(), 0);
+    }
+}
+
 fn main() {
     let mut loader = mindustry::ctype::ContentLoader::new();
     let items = Items::load(&mut loader);
@@ -522,9 +540,14 @@ fn main() {
                         world.update_buildings();
                         ticks += 1;
                         paused = true;
+                        frame = WorldRenderer::default().render(&world);
+                        image = CpuRenderer::render(&frame, 512, 320);
                     } else if (364..514).contains(&x) && (450..492).contains(&y) {
                         ticks = 0;
                         paused = true;
+                        reset_demo_world(&mut world, &blocks, &derelict);
+                        frame = WorldRenderer::default().render(&world);
+                        image = CpuRenderer::render(&frame, 512, 320);
                     }
                     draw_ui(
                         display,

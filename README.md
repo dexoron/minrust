@@ -93,7 +93,7 @@ The map also shows a hover-cell outline; the `Delete` button switches to
 removal mode for clearing tiles. `Rotate [R]` cycles block rotation before
 placement.
 The simulation clock and `Step tick` now call the real world building update
-dispatch.
+dispatch. `Reset` restores the initial demo map as well as the tick counter.
 
 ```sh
 cargo run -p minrust-demo
