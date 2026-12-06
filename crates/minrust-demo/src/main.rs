@@ -79,9 +79,11 @@ const EXPOSURE_MASK: c_long = 1 << 15;
 const KEY_PRESS_MASK: c_long = 1 << 0;
 const STRUCTURE_NOTIFY_MASK: c_long = 1 << 17;
 const BUTTON_PRESS_MASK: c_long = 1 << 2;
+const POINTER_MOTION_MASK: c_long = 1 << 6;
 const KEY_PRESS: u8 = 2;
 const EXPOSE: u8 = 12;
 const BUTTON_PRESS: u8 = 4;
+const MOTION_NOTIFY: u8 = 6;
 const DESTROY_NOTIFY: u8 = 17;
 
 const WINDOW_WIDTH: c_uint = 720;
@@ -137,6 +139,7 @@ fn draw_map(
     window: c_ulong,
     gc: *mut std::ffi::c_void,
     image: &mindustry::graphics::RgbaImage,
+    hover: Option<(i32, i32)>,
 ) {
     for tile_y in 0..40usize {
         for tile_x in 0..64usize {
@@ -160,6 +163,47 @@ fn draw_map(
             }
         }
     }
+    if let Some((x, y)) = hover {
+        set_color(display, gc, 0xffffff);
+        unsafe {
+            XFillRectangle(
+                display,
+                window,
+                gc,
+                MAP_X + x * TILE_PIXELS,
+                MAP_Y + y * TILE_PIXELS,
+                2,
+                8,
+            );
+            XFillRectangle(
+                display,
+                window,
+                gc,
+                MAP_X + x * TILE_PIXELS + 6,
+                MAP_Y + y * TILE_PIXELS,
+                2,
+                8,
+            );
+            XFillRectangle(
+                display,
+                window,
+                gc,
+                MAP_X + x * TILE_PIXELS,
+                MAP_Y + y * TILE_PIXELS,
+                8,
+                2,
+            );
+            XFillRectangle(
+                display,
+                window,
+                gc,
+                MAP_X + x * TILE_PIXELS,
+                MAP_Y + y * TILE_PIXELS + 6,
+                8,
+                2,
+            );
+        }
+    }
 }
 
 fn draw_ui(
@@ -170,6 +214,9 @@ fn draw_ui(
     ticks: u64,
     image: &mindustry::graphics::RgbaImage,
     selected: &str,
+    remove_mode: bool,
+    rotation: i32,
+    hover: Option<(i32, i32)>,
 ) {
     set_color(display, gc, 0x171b22);
     unsafe { XFillRectangle(display, window, gc, 0, 0, WINDOW_WIDTH, WINDOW_HEIGHT) };
@@ -192,7 +239,7 @@ fn draw_ui(
         0xc9d1dc,
     );
 
-    draw_map(display, window, gc, image);
+    draw_map(display, window, gc, image, hover);
     draw_text(display, window, gc, 548, 132, "WORLD STATUS", 0x8bc4ff);
     draw_text(
         display,
@@ -247,7 +294,19 @@ fn draw_ui(
         gc,
         548,
         410,
-        &format!("Selected: {selected}"),
+        &format!(
+            "Selected: {}",
+            if remove_mode { "delete" } else { selected }
+        ),
+        0xc9d1dc,
+    );
+    draw_text(
+        display,
+        window,
+        gc,
+        548,
+        430,
+        &format!("Rotation: {rotation}"),
         0xc9d1dc,
     );
 
@@ -262,6 +321,7 @@ fn draw_ui(
     );
     draw_button(display, window, gc, 196, 450, "Step tick", false);
     draw_button(display, window, gc, 364, 450, "Reset", false);
+    draw_button(display, window, gc, 532, 450, "Delete", remove_mode);
     draw_text(
         display,
         window,
@@ -318,7 +378,11 @@ fn main() {
         XSelectInput(
             display,
             window,
-            EXPOSURE_MASK | KEY_PRESS_MASK | BUTTON_PRESS_MASK | STRUCTURE_NOTIFY_MASK,
+            EXPOSURE_MASK
+                | KEY_PRESS_MASK
+                | BUTTON_PRESS_MASK
+                | POINTER_MOTION_MASK
+                | STRUCTURE_NOTIFY_MASK,
         );
         XMapWindow(display, window);
     }
@@ -326,7 +390,21 @@ fn main() {
     let mut ticks = 0u64;
     let mut last_tick = std::time::Instant::now();
     let mut selected = "conveyor";
-    draw_ui(display, window, gc, paused, ticks, &image, selected);
+    let mut remove_mode = false;
+    let rotation = 0;
+    let mut hover = None;
+    draw_ui(
+        display,
+        window,
+        gc,
+        paused,
+        ticks,
+        &image,
+        selected,
+        remove_mode,
+        rotation,
+        hover,
+    );
     println!(
         "minrust prototype window opened. CPU frame has {} RGBA bytes.",
         image.pixels.len()
@@ -338,7 +416,40 @@ fn main() {
             let mut event = XEvent { bytes: [0; 192] };
             unsafe { XNextEvent(display, &mut event) };
             match event.bytes[0] {
-                EXPOSE => draw_ui(display, window, gc, paused, ticks, &image, selected),
+                EXPOSE => draw_ui(
+                    display,
+                    window,
+                    gc,
+                    paused,
+                    ticks,
+                    &image,
+                    selected,
+                    remove_mode,
+                    rotation,
+                    hover,
+                ),
+                MOTION_NOTIFY => {
+                    let x = i32::from_ne_bytes(event.bytes[64..68].try_into().unwrap());
+                    let y = i32::from_ne_bytes(event.bytes[68..72].try_into().unwrap());
+                    hover =
+                        if (MAP_X..MAP_X + 512).contains(&x) && (MAP_Y..MAP_Y + 320).contains(&y) {
+                            Some(((x - MAP_X) / TILE_PIXELS, (y - MAP_Y) / TILE_PIXELS))
+                        } else {
+                            None
+                        };
+                    draw_ui(
+                        display,
+                        window,
+                        gc,
+                        paused,
+                        ticks,
+                        &image,
+                        selected,
+                        remove_mode,
+                        rotation,
+                        hover,
+                    );
+                }
                 KEY_PRESS => {
                     // XKeyEvent.keycode is byte 84 on the supported x86_64 X11 ABI;
                     // use Space as a portable keycode-independent visual shortcut via
@@ -353,7 +464,18 @@ fn main() {
                         return;
                     }
                     paused = !paused;
-                    draw_ui(display, window, gc, paused, ticks, &image, selected);
+                    draw_ui(
+                        display,
+                        window,
+                        gc,
+                        paused,
+                        ticks,
+                        &image,
+                        selected,
+                        remove_mode,
+                        rotation,
+                        hover,
+                    );
                 }
                 BUTTON_PRESS => {
                     let x = i32::from_ne_bytes(event.bytes[64..68].try_into().unwrap());
@@ -367,13 +489,27 @@ fn main() {
                         } else {
                             blocks.conveyor.clone()
                         };
-                        world.set_block(tile_x, tile_y, block, derelict.clone(), 0);
+                        if remove_mode {
+                            world.set_block(
+                                tile_x,
+                                tile_y,
+                                blocks.air_floor().block.clone(),
+                                derelict.clone(),
+                                0,
+                            );
+                        } else {
+                            world.set_block(tile_x, tile_y, block, derelict.clone(), rotation);
+                        }
                         frame = WorldRenderer::default().render(&world);
                         image = CpuRenderer::render(&frame, 512, 320);
                     } else if (548..698).contains(&x) && (290..332).contains(&y) {
                         selected = "conveyor";
+                        remove_mode = false;
                     } else if (548..698).contains(&x) && (340..382).contains(&y) {
                         selected = "junction";
+                        remove_mode = false;
+                    } else if (532..682).contains(&x) && (450..492).contains(&y) {
+                        remove_mode = !remove_mode;
                     } else if (28..178).contains(&x) && (450..492).contains(&y) {
                         paused = !paused;
                     } else if (196..346).contains(&x) && (450..492).contains(&y) {
@@ -383,7 +519,18 @@ fn main() {
                         ticks = 0;
                         paused = true;
                     }
-                    draw_ui(display, window, gc, paused, ticks, &image, selected);
+                    draw_ui(
+                        display,
+                        window,
+                        gc,
+                        paused,
+                        ticks,
+                        &image,
+                        selected,
+                        remove_mode,
+                        rotation,
+                        hover,
+                    );
                 }
                 DESTROY_NOTIFY => unsafe {
                     XFreeGC(display, gc);
@@ -397,7 +544,18 @@ fn main() {
         if !paused && last_tick.elapsed() >= Duration::from_millis(500) {
             ticks += 1;
             last_tick = std::time::Instant::now();
-            draw_ui(display, window, gc, paused, ticks, &image, selected);
+            draw_ui(
+                display,
+                window,
+                gc,
+                paused,
+                ticks,
+                &image,
+                selected,
+                remove_mode,
+                rotation,
+                hover,
+            );
         }
         std::thread::sleep(Duration::from_millis(16));
     }

@@ -89,6 +89,8 @@ window, builds a headless world and shows an interactive prototype HUD. This
 is not yet the playable Mindustry game, but the window already has Pause/
 Resume, Step tick and Reset buttons. The right-side build panel selects a
 conveyor or junction, then clicking the map places the selected block.
+The map also shows a hover-cell outline; the `Delete` button switches to
+removal mode for clearing tiles.
 
 ```sh
 cargo run -p minrust-demo
