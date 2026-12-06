@@ -79,11 +79,13 @@ const EXPOSURE_MASK: c_long = 1 << 15;
 const KEY_PRESS_MASK: c_long = 1 << 0;
 const STRUCTURE_NOTIFY_MASK: c_long = 1 << 17;
 const BUTTON_PRESS_MASK: c_long = 1 << 2;
+const BUTTON_RELEASE_MASK: c_long = 1 << 3;
 const POINTER_MOTION_MASK: c_long = 1 << 6;
 const KEY_PRESS: u8 = 2;
 const EXPOSE: u8 = 12;
 const BUTTON_PRESS: u8 = 4;
 const MOTION_NOTIFY: u8 = 6;
+const BUTTON_RELEASE: u8 = 5;
 const DESTROY_NOTIFY: u8 = 17;
 
 const WINDOW_WIDTH: c_uint = 720;
@@ -400,6 +402,7 @@ fn main() {
             EXPOSURE_MASK
                 | KEY_PRESS_MASK
                 | BUTTON_PRESS_MASK
+                | BUTTON_RELEASE_MASK
                 | POINTER_MOTION_MASK
                 | STRUCTURE_NOTIFY_MASK,
         );
@@ -412,6 +415,9 @@ fn main() {
     let mut remove_mode = false;
     let mut rotation = 0;
     let mut hover = None;
+    let mut dragging = false;
+    let mut drag_button = 0u8;
+    let mut last_drag_tile = None;
     draw_ui(
         display,
         window,
@@ -456,6 +462,32 @@ fn main() {
                         } else {
                             None
                         };
+                    if dragging {
+                        if let Some((tile_x, tile_y)) = hover {
+                            if last_drag_tile == Some((tile_x, tile_y)) {
+                                continue;
+                            }
+                            last_drag_tile = Some((tile_x, tile_y));
+                            let block = if selected == "junction" {
+                                blocks.junction.clone()
+                            } else {
+                                blocks.conveyor.clone()
+                            };
+                            if remove_mode || drag_button == 3 {
+                                world.set_block(
+                                    tile_x,
+                                    tile_y,
+                                    blocks.air_floor().block.clone(),
+                                    derelict.clone(),
+                                    0,
+                                );
+                            } else {
+                                world.set_block(tile_x, tile_y, block, derelict.clone(), rotation);
+                            }
+                            frame = WorldRenderer::default().render(&world);
+                            image = CpuRenderer::render(&frame, 512, 320);
+                        }
+                    }
                     draw_ui(
                         display,
                         window,
@@ -502,16 +534,19 @@ fn main() {
                 BUTTON_PRESS => {
                     let x = i32::from_ne_bytes(event.bytes[64..68].try_into().unwrap());
                     let y = i32::from_ne_bytes(event.bytes[68..72].try_into().unwrap());
-                    let _button = event.bytes[84];
+                    let button = event.bytes[84];
                     if (MAP_X..MAP_X + 512).contains(&x) && (MAP_Y..MAP_Y + 320).contains(&y) {
+                        dragging = true;
+                        drag_button = button;
                         let tile_x = (x - MAP_X) / TILE_PIXELS;
                         let tile_y = (y - MAP_Y) / TILE_PIXELS;
+                        last_drag_tile = Some((tile_x, tile_y));
                         let block = if selected == "junction" {
                             blocks.junction.clone()
                         } else {
                             blocks.conveyor.clone()
                         };
-                        if remove_mode {
+                        if remove_mode || button == 3 {
                             world.set_block(
                                 tile_x,
                                 tile_y,
@@ -561,6 +596,11 @@ fn main() {
                         rotation,
                         hover,
                     );
+                }
+                BUTTON_RELEASE => {
+                    dragging = false;
+                    drag_button = 0;
+                    last_drag_tile = None;
                 }
                 DESTROY_NOTIFY => unsafe {
                     XFreeGC(display, gc);
