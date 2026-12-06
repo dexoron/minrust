@@ -153,8 +153,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Backend-neutral UI widget tree, commands and pointer hit-testing
 - [~] Linux/X11 `minrust-demo` window with prototype HUD, buttons and a clock;
       map rendering, build selection, hover-cell feedback and delete mode;
-      real frame presentation, robust input mapping and playable game loop
-      remain TODO
+      rotation control added; real frame presentation, robust input mapping
+      and playable game loop remain TODO
 
 ## Phase 7 — Replacement assets & content
 - [~] Document current reference asset provenance and replacement contract in

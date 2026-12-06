@@ -322,6 +322,7 @@ fn draw_ui(
     draw_button(display, window, gc, 196, 450, "Step tick", false);
     draw_button(display, window, gc, 364, 450, "Reset", false);
     draw_button(display, window, gc, 532, 450, "Delete", remove_mode);
+    draw_button(display, window, gc, 548, 390, "Rotate [R]", false);
     draw_text(
         display,
         window,
@@ -391,7 +392,7 @@ fn main() {
     let mut last_tick = std::time::Instant::now();
     let mut selected = "conveyor";
     let mut remove_mode = false;
-    let rotation = 0;
+    let mut rotation = 0;
     let mut hover = None;
     draw_ui(
         display,
@@ -463,6 +464,9 @@ fn main() {
                         }
                         return;
                     }
+                    if keycode == 27 {
+                        rotation = (rotation + 1) % 4;
+                    }
                     paused = !paused;
                     draw_ui(
                         display,
@@ -508,6 +512,8 @@ fn main() {
                     } else if (548..698).contains(&x) && (340..382).contains(&y) {
                         selected = "junction";
                         remove_mode = false;
+                    } else if (548..698).contains(&x) && (390..432).contains(&y) {
+                        rotation = (rotation + 1) % 4;
                     } else if (532..682).contains(&x) && (450..492).contains(&y) {
                         remove_mode = !remove_mode;
                     } else if (28..178).contains(&x) && (450..492).contains(&y) {
